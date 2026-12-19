@@ -6,6 +6,9 @@ After=network-online.target
 
 [Service]
 User=oo-mcp
+# WorkingDirectory lets the binary auto-discover .env too (same as docmost);
+# EnvironmentFile keeps the explicit guarantee regardless of cwd.
+WorkingDirectory=/opt/openobserve-mcp
 # Credentials + OO_HTTP_AUTH_TOKEN live in .env (chmod 600, owner oo-mcp)
 EnvironmentFile=/opt/openobserve-mcp/.env
 Environment=OO_LOG_FORMAT=json

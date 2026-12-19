@@ -317,6 +317,7 @@ After=network-online.target
 
 [Service]
 User=oo-mcp
+WorkingDirectory=/opt/openobserve-mcp
 <span class="c"># Credentials + OO_HTTP_AUTH_TOKEN live in .env (chmod 600)</span>
 EnvironmentFile=/opt/openobserve-mcp/.env
 Environment=OO_LOG_FORMAT=json

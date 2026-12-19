@@ -142,6 +142,7 @@ After=network-online.target
 [Service]
 Type=simple
 User=oo-mcp
+WorkingDirectory=/opt/openobserve-mcp
 # Put both the OpenObserve credentials and OO_HTTP_AUTH_TOKEN in .env
 # (chmod 600, owned by oo-mcp)
 EnvironmentFile=/opt/openobserve-mcp/.env

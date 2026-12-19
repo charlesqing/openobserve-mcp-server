@@ -142,6 +142,7 @@ After=network-online.target
 [Service]
 Type=simple
 User=oo-mcp
+WorkingDirectory=/opt/openobserve-mcp
 # .env 中同时放 OpenObserve 凭据与 OO_HTTP_AUTH_TOKEN（建议 chmod 600，属主 oo-mcp）
 EnvironmentFile=/opt/openobserve-mcp/.env
 Environment=OO_LOG_FORMAT=json
