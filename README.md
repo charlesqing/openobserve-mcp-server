@@ -26,9 +26,9 @@ git clone https://github.com/charlesqing/openobserve-mcp-server.git
 cd openobserve-mcp-server/go
 
 go build -trimpath \
-  -ldflags "-X github.com/charlesqing/openobserve-mcp-server/internal/version.Version=v0.2.6" \
+  -ldflags "-X github.com/charlesqing/openobserve-mcp-server/internal/version.Version=v0.2.7" \
   -o dist/openobserve-mcp-server ./cmd/openobserve-mcp-server
-./dist/openobserve-mcp-server --version   # openobserve-mcp-server v0.2.6
+./dist/openobserve-mcp-server --version   # openobserve-mcp-server v0.2.7
 ```
 
 > Without `-ldflags` the `--version` output shows `dev`; releases should inject the version via ldflags, consistent with the release pipeline.

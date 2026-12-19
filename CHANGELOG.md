@@ -3,6 +3,18 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/) and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.2.7] — 2026-12-19
+
+### Added
+- **dotenv workflow (docmost-style)**: the binary auto-loads `.env` from the working directory (`cp .env.example .env` → edit → run). Resolution order: `OO_CONFIG_FILE` → `./.env` → `./.env.local` → legacy XDG `~/.config/openobserve-mcp/config.env`; environment variables always override file values.
+- `config.LookupEnv` gives logging (`OO_LOG_FORMAT`, `OO_LOG_LEVEL`) and audit (`OO_AUDIT_LOG_FILE`) the same env → `.env` precedence, so these settings now work from the file too.
+- Release archives now ship `.env.example` and `deploy/openobserve-mcp-server.service` alongside the binary (tar.gz and zip alike).
+- systemd examples gain `WorkingDirectory=/opt/openobserve-mcp` (matches the docmost unit layout).
+
+### Changed
+- `config.example.env` renamed to `.env.example` with docmost-style layout: required values uncommented with obvious placeholders (token placeholder documents `openssl rand -hex 32`), optional values commented out showing defaults.
+- Committed Linux prebuilt binaries rebuilt with the `.env` workflow (v0.2.7).
+
 ## [0.2.6] — 2026-12-19
 
 ### Added
