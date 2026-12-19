@@ -18,8 +18,8 @@ import (
 
 	"net"
 
-	"github.com/alilxxey/openobserve-mcp-server/internal/config"
-	"github.com/alilxxey/openobserve-mcp-server/internal/version"
+	"github.com/charlesqing/openobserve-mcp-server/internal/config"
+	"github.com/charlesqing/openobserve-mcp-server/internal/version"
 )
 
 const (

@@ -25,7 +25,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/alilxxey/openobserve-mcp-server/internal/version"
+	"github.com/charlesqing/openobserve-mcp-server/internal/version"
 )
 
 const (

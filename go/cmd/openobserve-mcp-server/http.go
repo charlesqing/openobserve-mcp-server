@@ -21,10 +21,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/alilxxey/openobserve-mcp-server/internal/audit"
-	"github.com/alilxxey/openobserve-mcp-server/internal/metrics"
-	"github.com/alilxxey/openobserve-mcp-server/internal/tools"
-	"github.com/alilxxey/openobserve-mcp-server/internal/version"
+	"github.com/charlesqing/openobserve-mcp-server/internal/audit"
+	"github.com/charlesqing/openobserve-mcp-server/internal/metrics"
+	"github.com/charlesqing/openobserve-mcp-server/internal/tools"
+	"github.com/charlesqing/openobserve-mcp-server/internal/version"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 

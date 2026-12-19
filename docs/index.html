@@ -256,7 +256,7 @@ OO_CONFIG_FILE=./config.env ./openobserve-mcp-server http --listen <span class="
 git clone https://github.com/charlesqing/openobserve-mcp-server.git
 cd openobserve-mcp-server/go
 go build -trimpath \
-  -ldflags <span class="s">"-X github.com/alilxxey/openobserve-mcp-server/internal/version.Version=v0.1.0"</span> \
+  -ldflags <span class="s">"-X github.com/charlesqing/openobserve-mcp-server/internal/version.Version=v0.1.0"</span> \
   -o dist/openobserve-mcp-server ./cmd/openobserve-mcp-server
 
 <span class="c"># Configure (endpoint, token, org)</span>

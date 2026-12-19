@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/alilxxey/openobserve-mcp-server/internal/audit"
-	"github.com/alilxxey/openobserve-mcp-server/internal/client"
-	"github.com/alilxxey/openobserve-mcp-server/internal/config"
+	"github.com/charlesqing/openobserve-mcp-server/internal/audit"
+	"github.com/charlesqing/openobserve-mcp-server/internal/client"
+	"github.com/charlesqing/openobserve-mcp-server/internal/config"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 

@@ -7,7 +7,7 @@ Thanks for your interest in contributing! This project is a Go rewrite of the Op
 Requirements: **Go 1.26+** (see `go/go.mod` for the exact toolchain).
 
 ```bash
-git clone https://github.com/alilxxey/openobserve-mcp-server.git
+git clone https://github.com/charlesqing/openobserve-mcp-server.git
 cd openobserve-mcp-server/go
 
 go build ./...      # build all packages
@@ -55,7 +55,7 @@ go/
 
 ## Release process (maintainers)
 
-1. Add a `CHANGELOG.md` entry. The version is injected at build time via `-ldflags "-X github.com/alilxxey/openobserve-mcp-server/internal/version.Version=vX.Y.Z"` (the release workflow does this from the tag name).
+1. Add a `CHANGELOG.md` entry. The version is injected at build time via `-ldflags "-X github.com/charlesqing/openobserve-mcp-server/internal/version.Version=vX.Y.Z"` (the release workflow does this from the tag name).
 2. Tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
 3. The release workflow cross-compiles Windows/Linux binaries and attaches them to the GitHub Release.
 

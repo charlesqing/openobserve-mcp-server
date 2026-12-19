@@ -20,10 +20,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/alilxxey/openobserve-mcp-server/internal/audit"
-	"github.com/alilxxey/openobserve-mcp-server/internal/logging"
-	"github.com/alilxxey/openobserve-mcp-server/internal/tools"
-	"github.com/alilxxey/openobserve-mcp-server/internal/version"
+	"github.com/charlesqing/openobserve-mcp-server/internal/audit"
+	"github.com/charlesqing/openobserve-mcp-server/internal/logging"
+	"github.com/charlesqing/openobserve-mcp-server/internal/tools"
+	"github.com/charlesqing/openobserve-mcp-server/internal/version"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 

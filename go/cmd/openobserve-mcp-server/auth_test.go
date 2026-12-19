@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/alilxxey/openobserve-mcp-server/internal/audit"
+	"github.com/charlesqing/openobserve-mcp-server/internal/audit"
 )
 
 func TestAuthorizeRequest(t *testing.T) {

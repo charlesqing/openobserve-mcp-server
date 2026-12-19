@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/alilxxey/openobserve-mcp-server/internal/config"
+	"github.com/charlesqing/openobserve-mcp-server/internal/config"
 )
 
 func testConfig() *config.Config {

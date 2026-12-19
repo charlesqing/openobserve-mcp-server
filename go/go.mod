@@ -1,4 +1,4 @@
-module github.com/alilxxey/openobserve-mcp-server
+module github.com/charlesqing/openobserve-mcp-server
 
 go 1.26.1
 

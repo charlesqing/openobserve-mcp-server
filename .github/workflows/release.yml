@@ -27,7 +27,7 @@ jobs:
         env:
           VERSION: ${{ github.ref_name }}
         run: |
-          LDFLAGS="-s -w -X github.com/alilxxey/openobserve-mcp-server/internal/version.Version=${VERSION}"
+          LDFLAGS="-s -w -X github.com/charlesqing/openobserve-mcp-server/internal/version.Version=${VERSION}"
           mkdir -p dist
           build_and_pack() {
             local GOOS="$1" GOARCH="$2" EXT="$3" PACKER="$4"

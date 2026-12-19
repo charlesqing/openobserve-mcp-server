@@ -8,9 +8,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/alilxxey/openobserve-mcp-server/internal/audit"
-	"github.com/alilxxey/openobserve-mcp-server/internal/client"
-	"github.com/alilxxey/openobserve-mcp-server/internal/output"
+	"github.com/charlesqing/openobserve-mcp-server/internal/audit"
+	"github.com/charlesqing/openobserve-mcp-server/internal/client"
+	"github.com/charlesqing/openobserve-mcp-server/internal/output"
 )
 
 // normalizeTimestamp converts s/ms/us/ns Unix timestamps to microseconds.

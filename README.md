@@ -22,7 +22,7 @@ git clone https://github.com/charlesqing/openobserve-mcp-server.git
 cd openobserve-mcp-server/go
 
 go build -trimpath \
-  -ldflags "-X github.com/alilxxey/openobserve-mcp-server/internal/version.Version=v0.2.6" \
+  -ldflags "-X github.com/charlesqing/openobserve-mcp-server/internal/version.Version=v0.2.6" \
   -o dist/openobserve-mcp-server ./cmd/openobserve-mcp-server
 ./dist/openobserve-mcp-server --version   # openobserve-mcp-server v0.2.6
 ```
