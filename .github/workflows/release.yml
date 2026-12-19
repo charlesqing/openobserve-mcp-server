@@ -28,6 +28,9 @@ jobs:
           VERSION: ${{ github.ref_name }}
         run: |
           LDFLAGS="-s -w -X github.com/charlesqing/openobserve-mcp-server/internal/version.Version=${VERSION}"
+          # Ship the config template and systemd example with every archive
+          # (same contents as docmost-mcp-server releases).
+          cp ../.env.example ../deploy/openobserve-mcp-server.service dist/
           mkdir -p dist
           build_and_pack() {
             local GOOS="$1" GOARCH="$2" EXT="$3" PACKER="$4"
@@ -35,9 +38,9 @@ jobs:
               -o "dist/openobserve-mcp-server$EXT" ./cmd/openobserve-mcp-server
             local NAME="openobserve-mcp-server_${VERSION#v}_${GOOS}-${GOARCH}"
             if [ "$PACKER" = "tar" ]; then
-              tar -czf "dist/${NAME}.tar.gz" -C dist "openobserve-mcp-server$EXT"
+              tar -czf "dist/${NAME}.tar.gz" -C dist "openobserve-mcp-server$EXT" .env.example openobserve-mcp-server.service
             else
-              (cd dist && zip -q "${NAME}.zip" "openobserve-mcp-server$EXT")
+              (cd dist && zip -q "${NAME}.zip" "openobserve-mcp-server$EXT" .env.example openobserve-mcp-server.service)
             fi
             rm -f "dist/openobserve-mcp-server$EXT"
           }

@@ -23,6 +23,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/charlesqing/openobserve-mcp-server/internal/config"
 	"unicode/utf8"
 
 	"github.com/charlesqing/openobserve-mcp-server/internal/version"
@@ -107,7 +109,7 @@ func Init() error {
 	if u, err := user.Current(); err == nil {
 		userName = u.Username
 	}
-	path := strings.TrimSpace(os.Getenv("OO_AUDIT_LOG_FILE"))
+	path := config.LookupEnv("OO_AUDIT_LOG_FILE")
 	if path == "" {
 		return nil
 	}

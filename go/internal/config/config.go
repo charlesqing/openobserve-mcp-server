@@ -106,6 +106,26 @@ func envMap() map[string]string {
 	return out
 }
 
+// LookupEnv returns the effective value for key using the same precedence
+// as Load: process environment first, then the resolved dotenv file
+// (.env in the working directory, OO_CONFIG_FILE, or the legacy XDG path).
+// Intended for settings read before Load (logging, audit) so they honor
+// .env as well. Never fails: errors degrade to "".
+func LookupEnv(key string) string {
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+		return v
+	}
+	resolved := resolveDotenvPath("", envMap())
+	if resolved == "" {
+		return ""
+	}
+	vals, err := loadDotenv(resolved)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(vals[key])
+}
+
 func resolveDotenvPath(explicit string, env map[string]string) string {
 	if explicit != "" {
 		if _, err := os.Stat(explicit); err == nil {

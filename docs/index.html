@@ -242,8 +242,9 @@ chmod +x openobserve-mcp-server && ./openobserve-mcp-server --version
 <span class="c"># Windows: grab openobserve-mcp-server_0.2.6_windows-amd64.zip from the</span>
 <span class="c"># releases page: https://github.com/charlesqing/openobserve-mcp-server/releases</span>
 
-<span class="c"># Configure (endpoint, token, org) — .env is picked up automatically</span>
-wget -O .env https://raw.githubusercontent.com/charlesqing/openobserve-mcp-server/main/.env.example
+<span class="c"># Configure (endpoint, token, org) — the archive ships .env.example plus</span>
+<span class="c"># an example systemd unit; .env is picked up automatically when edited</span>
+cp .env.example .env
 <span class="c"># Edit .env, then serve MCP over HTTP on port 18080</span>
 ./openobserve-mcp-server http --listen <span class="s">:18080</span></pre>
     </div>

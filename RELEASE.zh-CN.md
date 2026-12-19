@@ -45,9 +45,9 @@ git push origin v0.1.1
 
 | 文件 | 平台 | 打包格式 |
 |---|---|---|
-| `openobserve-mcp-server_X.Y.Z_linux-amd64.tar.gz` | Linux x86_64 | tar.gz |
-| `openobserve-mcp-server_X.Y.Z_linux-arm64.tar.gz` | Linux ARM64 | tar.gz |
-| `openobserve-mcp-server_X.Y.Z_windows-amd64.zip` | Windows x86_64 | zip |
+| `openobserve-mcp-server_X.Y.Z_linux-amd64.tar.gz` | Linux x86_64 | tar.gz，内含二进制 + `.env.example` + systemd 示例 unit |
+| `openobserve-mcp-server_X.Y.Z_linux-arm64.tar.gz` | Linux ARM64 | tar.gz，内容同上 |
+| `openobserve-mcp-server_X.Y.Z_windows-amd64.zip` | Windows x86_64 | zip，内含 exe + `.env.example` + systemd 示例 unit |
 
 ## 四、发布后验证
 

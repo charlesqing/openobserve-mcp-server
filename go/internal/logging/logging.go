@@ -1,6 +1,6 @@
 // Package logging configures the process-wide structured logger (log/slog).
 //
-// Environment variables:
+// Environment variables (process environment first, then the .env file):
 //
 //	OO_LOG_FORMAT  text | json           (default text)
 //	OO_LOG_LEVEL   debug|info|warn|error (default info)
@@ -13,13 +13,15 @@ import (
 	"log/slog"
 	"os"
 	"strings"
+
+	"github.com/charlesqing/openobserve-mcp-server/internal/config"
 )
 
 // Init builds the default slog logger from the environment and installs it
 // via slog.SetDefault. It never fails: unknown values fall back to defaults.
 func Init() *slog.Logger {
 	level := slog.LevelInfo
-	switch strings.ToLower(strings.TrimSpace(os.Getenv("OO_LOG_LEVEL"))) {
+	switch strings.ToLower(config.LookupEnv("OO_LOG_LEVEL")) {
 	case "debug":
 		level = slog.LevelDebug
 	case "warn", "warning":
@@ -29,7 +31,7 @@ func Init() *slog.Logger {
 	}
 	opts := &slog.HandlerOptions{Level: level}
 	var h slog.Handler
-	if strings.EqualFold(strings.TrimSpace(os.Getenv("OO_LOG_FORMAT")), "json") {
+	if strings.EqualFold(config.LookupEnv("OO_LOG_FORMAT"), "json") {
 		h = slog.NewJSONHandler(os.Stderr, opts)
 	} else {
 		h = slog.NewTextHandler(os.Stderr, opts)

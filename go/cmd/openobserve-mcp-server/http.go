@@ -130,7 +130,7 @@ func runHTTP(args []string) {
 	mux.Handle("/stream/tools/", state.authMiddleware(http.HandlerFunc(state.streamToolHandler)))
 
 	// /metrics: Prometheus text exposition, off by default via
-	// OO_HTTP_METRICS=false. Auth follows the health-endpoint policy so
+	// OO_HTTP_METRICS_OFF=true. Auth follows the health-endpoint policy so
 	// remote scrapes can be protected with OO_HTTP_HEALTH_AUTH=true.
 	metricsEnabled := !envFlag("OO_HTTP_METRICS_OFF")
 	if metricsEnabled {
