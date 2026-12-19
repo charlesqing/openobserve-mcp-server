@@ -104,11 +104,7 @@ func runHTTP(args []string) {
 	defer state.caller.Close()
 
 	// Tool-level deadline override (default 120s, see tools.ToolTimeout).
-	if v := strings.TrimSpace(os.Getenv("OO_TOOL_TIMEOUT_SECONDS")); v != "" {
-		if secs, perr := strconv.ParseFloat(v, 64); perr == nil && secs > 0 {
-			tools.ToolTimeout = time.Duration(secs * float64(time.Second))
-		}
-	}
+	applyToolTimeoutOverride()
 	// Best-effort startup probe, logged to stderr only. A failure must not
 	// abort startup: the server may be launched before config is provisioned.
 	probeCtx, probeCancel := context.WithTimeout(context.Background(), probeTimeout)
@@ -184,6 +180,8 @@ func runHTTP(args []string) {
 	case err := <-serveErr:
 		if err != nil && err != http.ErrServerClosed {
 			slog.Error("http server failed", "err", err)
+			// os.Exit skips defers; flush the audit sink before dying.
+			state.caller.Close()
 			os.Exit(1)
 		}
 	case <-ctx.Done():
@@ -242,6 +240,10 @@ func logRoute(path string) string {
 // clientIP returns the best-effort caller address for logs and audit. When
 // running behind a reverse proxy, X-Forwarded-For / X-Real-IP is preferred;
 // otherwise the TCP peer address is used.
+//
+// Trust model: these headers are attacker-controllable, so the value is
+// observability-only — authentication never depends on it, and unauthenticated
+// proxied requests are already rejected by the forwarded-header 403 check.
 func clientIP(r *http.Request) string {
 	if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
 		if i := strings.IndexByte(xff, ','); i >= 0 {
@@ -364,14 +366,13 @@ func buildState(stateless bool) (*appState, error) {
 		return nil, fmt.Errorf("failed to discover tool schemas: %w", err)
 	}
 	return &appState{
-		server:      server,
-		provider:    provider,
-		registry:    registry,
-		caller:      clientSession,
-		argTypes:    argTypes,
-		authToken:   strings.TrimSpace(os.Getenv("OO_HTTP_AUTH_TOKEN")),
-		allowUnauth: envFlag("OO_HTTP_ALLOW_UNAUTH"),
-		healthAuth:  envFlag("OO_HTTP_HEALTH_AUTH"),
+		server:   server,
+		provider: provider,
+		registry: registry,
+		caller:   clientSession,
+		argTypes: argTypes,
+		// authToken / allowUnauth / healthAuth are set by runHTTP right after
+		// buildState returns (single source of truth, no duplicate env reads).
 	}, nil
 }
 

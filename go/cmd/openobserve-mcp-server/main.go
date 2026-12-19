@@ -37,6 +37,18 @@ Usage:
 Environment: see README.md and config.example.env (OO_BASE_URL, OO_AUTH_MODE, ...).
 `
 
+// applyToolTimeoutOverride honors OO_TOOL_TIMEOUT_SECONDS to override the
+// tool-level deadline (default 120s, see tools.ToolTimeout). Invalid or
+// non-positive values are ignored so a bad env cannot disable timeouts.
+// Shared by stdio and HTTP modes.
+func applyToolTimeoutOverride() {
+	if v := strings.TrimSpace(os.Getenv("OO_TOOL_TIMEOUT_SECONDS")); v != "" {
+		if secs, err := strconv.ParseFloat(v, 64); err == nil && secs > 0 {
+			tools.ToolTimeout = time.Duration(secs * float64(time.Second))
+		}
+	}
+}
+
 func main() {
 	// Structured logging (slog, stderr only) and the audit sink must be
 	// configured before any mode starts. Both are best-effort: logging never
@@ -83,11 +95,7 @@ func runStdio(args []string) error {
 	}
 
 	// Tool-level deadline override (default 120s, see tools.ToolTimeout).
-	if v := strings.TrimSpace(os.Getenv("OO_TOOL_TIMEOUT_SECONDS")); v != "" {
-		if secs, err := strconv.ParseFloat(v, 64); err == nil && secs > 0 {
-			tools.ToolTimeout = time.Duration(secs * float64(time.Second))
-		}
-	}
+	applyToolTimeoutOverride()
 
 	server, provider, _ := tools.CreateServer()
 	// Best-effort startup probe. Never fatal and never written to stdout —

@@ -187,7 +187,7 @@
     </div>
     <div class="cta">
       <a class="btn btn-primary" href="https://github.com/charlesqing/openobserve-mcp-server">View on GitHub</a>
-      <a class="btn btn-ghost" href="https://github.com/charlesqing/openobserve-mcp-server/releases">Download v0.1.0</a>
+      <a class="btn btn-ghost" href="https://github.com/charlesqing/openobserve-mcp-server/releases">Download v0.2.6</a>
     </div>
   </div>
 </div>
@@ -234,12 +234,12 @@
     <h3 style="margin:28px 0 12px;font-size:17px">Option 1 · Prebuilt binary <span style="color:var(--accent);font-size:12px;font-weight:600;background:var(--accent-soft);border:1px solid rgba(232,131,58,.4);border-radius:999px;padding:2px 10px;vertical-align:2px">RECOMMENDED</span></h3>
     <div class="code-wrap">
       <span class="code-label">bash — Linux amd64 / arm64</span>
-<pre><span class="c"># Download and unpack (pick your arch, v0.1.0 in this example)</span>
-wget https://github.com/charlesqing/openobserve-mcp-server/releases/download/v0.1.0/openobserve-mcp-server_0.1.0_linux-amd64.tar.gz
-tar -xzf openobserve-mcp-server_0.1.0_linux-amd64.tar.gz
+<pre><span class="c"># Download and unpack (pick your arch, v0.2.6 in this example)</span>
+wget https://github.com/charlesqing/openobserve-mcp-server/releases/download/v0.2.6/openobserve-mcp-server_0.2.6_linux-amd64.tar.gz
+tar -xzf openobserve-mcp-server_0.2.6_linux-amd64.tar.gz
 chmod +x openobserve-mcp-server && ./openobserve-mcp-server --version
 
-<span class="c"># Windows: grab openobserve-mcp-server_0.1.0_windows-amd64.zip from the</span>
+<span class="c"># Windows: grab openobserve-mcp-server_0.2.6_windows-amd64.zip from the</span>
 <span class="c"># releases page: https://github.com/charlesqing/openobserve-mcp-server/releases</span>
 
 <span class="c"># Configure (endpoint, token, org)</span>
@@ -256,7 +256,7 @@ OO_CONFIG_FILE=./config.env ./openobserve-mcp-server http --listen <span class="
 git clone https://github.com/charlesqing/openobserve-mcp-server.git
 cd openobserve-mcp-server/go
 go build -trimpath \
-  -ldflags <span class="s">"-X github.com/charlesqing/openobserve-mcp-server/internal/version.Version=v0.1.0"</span> \
+  -ldflags <span class="s">"-X github.com/charlesqing/openobserve-mcp-server/internal/version.Version=v0.2.6"</span> \
   -o dist/openobserve-mcp-server ./cmd/openobserve-mcp-server
 
 <span class="c"># Configure (endpoint, token, org)</span>

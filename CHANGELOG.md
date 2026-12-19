@@ -3,7 +3,7 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/) and the project adheres to [Semantic Versioning](https://semver.org/).
 
-## [0.2.6] — 2026-12-15
+## [0.2.6] — 2026-12-19
 
 ### Added
 - Startup self-check: the server probes the backend (`list_organizations`, 5s best-effort) at boot and logs the result to stderr. Failures are warnings and never block startup.
@@ -38,6 +38,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/) and the proje
 - **Single binary**: `openobserve-mcp` and `openobserve-mcp-http` are merged into one `openobserve-mcp-server` executable — stdio by default (no arguments), Streamable HTTP via the `http` subcommand, `--version` on both modes.
 - Go module path unified to `github.com/alilxxey/openobserve-mcp-server` (matches the repository and binary name).
 - Migrated the project from Python to Go (official `modelcontextprotocol/go-sdk`). Tool behavior parity was verified against a live OpenObserve instance with a 14-case differential suite (0 diffs).
+- License switched from GPL-3.0 to **MIT**; LICENSE file and both READMEs updated accordingly.
+- Go module path renamed to `github.com/charlesqing/openobserve-mcp-server` after the fork moved to its final home; all imports, ldflags references, docs and committed prebuilt binaries rebuilt accordingly.
+
+### Added (docs & infra)
+- GitHub Pages landing page (`docs/`, auto-deployed via `pages.yml`): features, quick start (prebuilt binary first), deployment guide (stdio / HTTP / systemd / reverse proxy) and tool list.
+- English-primary `README.md` with linked `README.zh-CN.md`; both carry docs / license / release badges.
+- `RELEASE.zh-CN.md` runbook for the tag-triggered release workflow; `CONTRIBUTING.md`.
+- Repository metadata: About description, homepage link and topics.
 
 ## [0.2.5] — Python era (archived)
 
