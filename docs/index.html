@@ -166,6 +166,7 @@
     <nav class="nav-links">
       <a href="#features">Features</a>
       <a href="#quickstart">Quick Start</a>
+      <a href="#deployment">Deployment</a>
       <a href="https://github.com/charlesqing/openobserve-mcp-server/blob/main/README.md">Docs</a>
       <a href="https://github.com/charlesqing/openobserve-mcp-server/releases">Releases</a>
     </nav>
@@ -264,6 +265,101 @@ cp ../config.example.env ../config.env
 <span class="c"># Serve MCP over HTTP on port 18080</span>
 OO_CONFIG_FILE=../config.env ./dist/openobserve-mcp-server http --listen <span class="s">:18080</span></pre>
     </div>
+  </div>
+</section>
+
+<section id="deployment">
+  <div class="container">
+    <h2>Deployment</h2>
+    <p class="section-sub">The same binary supports both transports: <strong>stdio</strong> for local MCP clients (no network exposure) and <strong>Streamable HTTP</strong> for shared/remote deployments. Full details in the <a href="https://github.com/charlesqing/openobserve-mcp-server/blob/main/README.md#deployment">README</a>.</p>
+
+    <h3 style="margin:28px 0 12px;font-size:17px">1 · stdio mode — Claude Desktop / Cursor / Cline</h3>
+    <p style="color:var(--muted);font-size:14px;margin-bottom:12px">Point the MCP client at the binary; the client launches it directly:</p>
+    <div class="code-wrap">
+      <span class="code-label">claude_desktop_config.json / mcp.json</span>
+<pre>{
+  <span class="s">"mcpServers"</span>: {
+    <span class="s">"openobserve"</span>: {
+      <span class="s">"command"</span>: <span class="s">"/opt/openobserve-mcp/openobserve-mcp-server"</span>,
+      <span class="s">"env"</span>: { <span class="s">"OO_CONFIG_FILE"</span>: <span class="s">"/opt/openobserve-mcp/config.env"</span> }
+    }
+  }
+}</pre>
+    </div>
+
+    <h3 style="margin:28px 0 12px;font-size:17px">2 · Streamable HTTP mode — remote / shared clients</h3>
+    <div class="code-wrap">
+      <span class="code-label">bash</span>
+<pre><span class="c"># A token is mandatory for non-loopback binds (fail-closed)</span>
+OO_CONFIG_FILE=/opt/openobserve-mcp/config.env \
+OO_HTTP_AUTH_TOKEN=$(openssl rand -hex 32) \
+  /opt/openobserve-mcp/openobserve-mcp-server http --host 0.0.0.0 --port 8080</pre>
+    </div>
+    <div class="code-wrap" style="margin-top:12px">
+      <span class="code-label">client mcp.json</span>
+<pre>{
+  <span class="s">"mcpServers"</span>: {
+    <span class="s">"openobserve"</span>: {
+      <span class="s">"url"</span>: <span class="s">"http://your-server:8080/mcp"</span>,
+      <span class="s">"headers"</span>: { <span class="s">"Authorization"</span>: <span class="s">"Bearer &lt;OO_HTTP_AUTH_TOKEN&gt;"</span> }
+    }
+  }
+}</pre>
+    </div>
+
+    <h3 style="margin:28px 0 12px;font-size:17px">3 · Linux service (systemd)</h3>
+    <div class="code-wrap">
+      <span class="code-label">/etc/systemd/system/openobserve-mcp-server.service</span>
+<pre>[Unit]
+Description=OpenObserve MCP Server (Go)
+After=network-online.target
+
+[Service]
+User=oo-mcp
+<span class="c"># Credentials + OO_HTTP_AUTH_TOKEN live in config.env (chmod 600)</span>
+EnvironmentFile=/opt/openobserve-mcp/config.env
+Environment=OO_LOG_FORMAT=json
+Environment=OO_AUDIT_LOG_FILE=/var/log/openobserve-mcp/audit.jsonl
+<span class="c"># Loopback bind when behind a reverse proxy</span>
+ExecStart=/opt/openobserve-mcp/openobserve-mcp-server http --host 127.0.0.1 --port 8080
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+LogsDirectory=openobserve-mcp
+
+[Install]
+WantedBy=multi-user.target</pre>
+    </div>
+    <div class="code-wrap" style="margin-top:12px">
+      <span class="code-label">bash</span>
+<pre>sudo systemctl daemon-reload && sudo systemctl enable --now openobserve-mcp-server
+curl -s http://127.0.0.1:8080/health   <span class="c"># {"status":"ok"}</span></pre>
+    </div>
+
+    <h3 style="margin:28px 0 12px;font-size:17px">4 · Behind a reverse proxy (production)</h3>
+    <ul style="color:var(--muted);font-size:14px;line-height:1.9;margin:0 0 14px 20px">
+      <li>TLS terminates at nginx/Caddy; the backend listens on <code>127.0.0.1:8080</code> only.</li>
+      <li>Without a token, non-loopback binds <strong>refuse to start</strong> (fail-closed); loopback binds 403 proxied requests carrying forwarded headers.</li>
+      <li>Proxy buffering must be <strong>off</strong> — Streamable HTTP and SSE stream responses.</li>
+      <li>SIGTERM gives in-flight calls 30&nbsp;s to finish — fits systemd / container stop naturally.</li>
+    </ul>
+    <div class="code-wrap">
+      <span class="code-label">nginx</span>
+<pre>location / {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_buffering off;          <span class="c"># required for SSE / Streamable HTTP</span>
+    proxy_read_timeout 300s;      <span class="c"># covers the 120s max tool timeout</span>
+}</pre>
+    </div>
+    <p class="section-sub" style="margin:12px 0 0;font-size:13px">Windows: the <code>.exe</code> is fully static — copy it with <code>config.env</code> and run; for a persistent HTTP service use NSSM or Task Scheduler.</p>
   </div>
 </section>
 
