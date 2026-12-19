@@ -1,5 +1,9 @@
 # OpenObserve MCP Server（Go 版）
 
+[![Docs](https://img.shields.io/badge/docs-GitHub_Pages-2ea043?logo=github&logoColor=white)](https://charlesqing.github.io/openobserve-mcp-server/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/charlesqing/openobserve-mcp-server)](https://github.com/charlesqing/openobserve-mcp-server/releases)
+
 [English](README.md) | 简体中文
 
 面向 [OpenObserve 社区版](https://openobserve.ai/)的只读 [Model Context Protocol](https://modelcontextprotocol.io/) 服务器，基于官方 [MCP Go SDK](https://github.com/modelcontextprotocol/go-sdk) 构建。

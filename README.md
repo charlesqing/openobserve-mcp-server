@@ -1,5 +1,9 @@
 # OpenObserve MCP Server (Go)
 
+[![Docs](https://img.shields.io/badge/docs-GitHub_Pages-2ea043?logo=github&logoColor=white)](https://charlesqing.github.io/openobserve-mcp-server/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/charlesqing/openobserve-mcp-server)](https://github.com/charlesqing/openobserve-mcp-server/releases)
+
 English | [简体中文](README.zh-CN.md)
 
 A read-only [Model Context Protocol](https://modelcontextprotocol.io/) server for the [OpenObserve community edition](https://openobserve.ai/), built on the official [MCP Go SDK](https://github.com/modelcontextprotocol/go-sdk).
