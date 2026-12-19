@@ -77,8 +77,8 @@ OO_CONFIG_FILE=../config.env ./dist/openobserve-mcp-server
       "env": {
         "OO_BASE_URL": "https://oo.example.com",
         "OO_AUTH_MODE": "basic",
-        "OO_USERNAME": "root@example.com",
-        "OO_PASSWORD": "<password>",
+        "OO_USERNAME": "you@example.com",
+        "OO_PASSWORD": "replace-with-your-openobserve-password",
         "OO_ORG_ID": "default"
       }
     }

@@ -77,8 +77,8 @@ Or skip the config file and inline environment variables:
       "env": {
         "OO_BASE_URL": "https://oo.example.com",
         "OO_AUTH_MODE": "basic",
-        "OO_USERNAME": "root@example.com",
-        "OO_PASSWORD": "<password>",
+        "OO_USERNAME": "you@example.com",
+        "OO_PASSWORD": "replace-with-your-openobserve-password",
         "OO_ORG_ID": "default"
       }
     }
