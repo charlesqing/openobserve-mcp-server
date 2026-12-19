@@ -280,4 +280,4 @@ stdio 与 HTTP 两种模式都输出**结构化诊断日志**和**工具调用�
 
 ## 许可证
 
-Apache-2.0——详见 [LICENSE](LICENSE)。
+MIT——详见 [LICENSE](LICENSE)。

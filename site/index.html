@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenObserve MCP Server (Go)</title>
+<meta name="description" content="A read-only Model Context Protocol server for OpenObserve community edition — one static Go binary, zero runtime dependencies.">
+<style>
+  :root {
+    --bg: #0d1117;
+    --bg-soft: #161b22;
+    --border: #30363d;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --accent: #e8833a;
+    --accent-soft: rgba(232, 131, 58, 0.12);
+    --green: #3fb950;
+    --code-bg: #0a0d12;
+    --mono: ui-monospace, "SF Mono", "Cascadia Code", Consolas, Menlo, monospace;
+    --sans: -apple-system, "Segoe UI", "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .container { max-width: 960px; margin: 0 auto; padding: 0 24px; }
+
+  /* ---------- header ---------- */
+  header {
+    border-bottom: 1px solid var(--border);
+    background: rgba(13, 17, 23, 0.85);
+    backdrop-filter: blur(8px);
+    position: sticky; top: 0; z-index: 10;
+  }
+  .nav {
+    display: flex; align-items: center; justify-content: space-between;
+    height: 60px;
+  }
+  .brand {
+    font-weight: 700; font-size: 15px; color: var(--text);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .brand .dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--accent); display: inline-block;
+    box-shadow: 0 0 10px rgba(232, 131, 58, 0.7);
+  }
+  .nav-links { display: flex; gap: 20px; font-size: 14px; }
+  .nav-links a { color: var(--muted); }
+  .nav-links a:hover { color: var(--text); text-decoration: none; }
+
+  /* ---------- hero ---------- */
+  .hero { padding: 96px 0 72px; text-align: center; position: relative; }
+  .hero::before {
+    content: "";
+    position: absolute; inset: 0;
+    background:
+      radial-gradient(600px 300px at 50% 0%, rgba(232, 131, 58, 0.15), transparent 70%);
+    pointer-events: none;
+  }
+  .hero h1 { font-size: clamp(32px, 6vw, 52px); line-height: 1.15; letter-spacing: -0.02em; }
+  .hero h1 .accent { color: var(--accent); }
+  .hero p.tagline {
+    margin: 20px auto 0; max-width: 640px;
+    color: var(--muted); font-size: 18px;
+  }
+  .badges { margin-top: 24px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .badge {
+    font-size: 12px; font-weight: 600;
+    padding: 4px 12px; border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg-soft); color: var(--muted);
+  }
+  .badge.green { color: var(--green); border-color: rgba(63, 185, 80, 0.4); }
+  .badge.orange { color: var(--accent); border-color: rgba(232, 131, 58, 0.4); background: var(--accent-soft); }
+  .cta { margin-top: 36px; display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+  .btn {
+    display: inline-block; padding: 10px 22px; border-radius: 8px;
+    font-size: 15px; font-weight: 600;
+  }
+  .btn:hover { text-decoration: none; }
+  .btn-primary { background: var(--accent); color: #1a0f06; }
+  .btn-primary:hover { filter: brightness(1.1); }
+  .btn-ghost { border: 1px solid var(--border); color: var(--text); background: var(--bg-soft); }
+  .btn-ghost:hover { border-color: var(--muted); }
+
+  /* ---------- sections ---------- */
+  section { padding: 64px 0; border-top: 1px solid var(--border); }
+  h2 { font-size: 26px; letter-spacing: -0.01em; margin-bottom: 8px; }
+  .section-sub { color: var(--muted); margin-bottom: 36px; }
+
+  .grid {
+    display: grid; gap: 18px;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  }
+  .card {
+    background: var(--bg-soft);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 22px;
+    transition: border-color 0.2s;
+  }
+  .card:hover { border-color: rgba(232, 131, 58, 0.5); }
+  .card h3 { font-size: 16px; margin-bottom: 8px; }
+  .card p { color: var(--muted); font-size: 14px; }
+  .card .icon { font-size: 22px; margin-bottom: 10px; display: block; }
+
+  /* ---------- code ---------- */
+  pre {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px 20px;
+    overflow-x: auto;
+    font-family: var(--mono);
+    font-size: 13.5px;
+    line-height: 1.7;
+  }
+  pre .c { color: var(--muted); }
+  pre .k { color: #ff7b72; }
+  pre .s { color: #a5d6ff; }
+  pre .g { color: #7ee787; }
+  .code-wrap { position: relative; }
+  .code-label {
+    position: absolute; top: -10px; left: 16px;
+    background: var(--bg); padding: 0 8px;
+    font-size: 11px; color: var(--muted);
+    font-family: var(--mono); letter-spacing: 0.05em;
+  }
+
+  /* ---------- tools ---------- */
+  .tools { display: flex; flex-wrap: wrap; gap: 10px; }
+  .tool-chip {
+    font-family: var(--mono); font-size: 13px;
+    padding: 6px 14px; border-radius: 8px;
+    background: var(--bg-soft); border: 1px solid var(--border);
+    color: var(--text);
+  }
+
+  /* ---------- footer ---------- */
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 36px 0; text-align: center;
+    color: var(--muted); font-size: 13px;
+  }
+  footer .mono { font-family: var(--mono); }
+
+  @media (max-width: 640px) {
+    .hero { padding: 64px 0 48px; }
+    section { padding: 48px 0; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="container nav">
+    <span class="brand"><span class="dot"></span>openobserve-mcp-server</span>
+    <nav class="nav-links">
+      <a href="#features">Features</a>
+      <a href="#quickstart">Quick Start</a>
+      <a href="https://github.com/charlesqing/openobserve-mcp-server/blob/main/README.md">Docs</a>
+      <a href="https://github.com/charlesqing/openobserve-mcp-server/releases">Releases</a>
+    </nav>
+  </div>
+</header>
+
+<div class="hero">
+  <div class="container">
+    <h1>OpenObserve MCP Server<br><span class="accent">in one static Go binary</span></h1>
+    <p class="tagline">A read-only <a href="https://modelcontextprotocol.io/">Model Context Protocol</a> server for the
+      <a href="https://openobserve.ai/">OpenObserve</a> community edition. Zero runtime dependencies, no network required at startup,
+      secure by default.</p>
+    <div class="badges">
+      <span class="badge orange">Go 1.26</span>
+      <span class="badge green">MIT License</span>
+      <span class="badge">11 read-only tools</span>
+      <span class="badge">stdio + Streamable HTTP</span>
+    </div>
+    <div class="cta">
+      <a class="btn btn-primary" href="https://github.com/charlesqing/openobserve-mcp-server">View on GitHub</a>
+      <a class="btn btn-ghost" href="https://github.com/charlesqing/openobserve-mcp-server/releases">Download v0.1.0</a>
+    </div>
+  </div>
+</div>
+
+<section id="features">
+  <div class="container">
+    <h2>Why this server</h2>
+    <p class="section-sub">Built on the official <a href="https://github.com/modelcontextprotocol/go-sdk">MCP Go SDK</a>,
+      talking to OpenObserve through its regular REST API — no native MCP endpoint needed on the backend.</p>
+    <div class="grid">
+      <div class="card"><span class="icon">📦</span>
+        <h3>One binary, two transports</h3>
+        <p>Runs over stdio by default; the <code>http</code> subcommand starts Streamable HTTP with SSE tool endpoints. A single static executable — no Python runtime, no pip, no venv.</p>
+      </div>
+      <div class="card"><span class="icon">🔒</span>
+        <h3>Secure by default</h3>
+        <p>Fail-closed auth on all HTTP tool endpoints, constant-time token comparison, 32&nbsp;MiB response caps, non-loopback binds without a token refuse to start, sanitized errors.</p>
+      </div>
+      <div class="card"><span class="icon">⚡</span>
+        <h3>Fast MCP layer</h3>
+        <p>~20&nbsp;ms MCP-layer overhead per tool call (vs ~54–70&nbsp;ms for the Python implementation it replaced), measured by a reproducible benchmark.</p>
+      </div>
+      <div class="card"><span class="icon">🩹</span>
+        <h3>Production-ready plumbing</h3>
+        <p>Structured logging, per-call JSONL audit trail, Prometheus <code>/metrics</code>, per-tool deadlines, end-to-end cancellation, graceful shutdown.</p>
+      </div>
+      <div class="card"><span class="icon">🔍</span>
+        <h3>Read-only surface</h3>
+        <p>Streams, schema, logs, traces, dashboards, organizations — plus aggregate variants across up to 50 organizations per call. Nothing can mutate your data.</p>
+      </div>
+      <div class="card"><span class="icon">🚀</span>
+        <h3>CI-shipped releases</h3>
+        <p>Tag a version and GitHub Actions tests, cross-compiles and publishes binaries for Linux (amd64/arm64) and Windows automatically.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="quickstart">
+  <div class="container">
+    <h2>Quick start</h2>
+    <p class="section-sub">Build from source, or grab a prebuilt binary from the releases page.</p>
+    <div class="code-wrap">
+      <span class="code-label">bash</span>
+<pre><span class="c"># Build</span>
+git clone https://github.com/charlesqing/openobserve-mcp-server.git
+cd openobserve-mcp-server/go
+go build -trimpath \
+  -ldflags <span class="s">"-X github.com/alilxxey/openobserve-mcp-server/internal/version.Version=v0.1.0"</span> \
+  -o dist/openobserve-mcp-server ./cmd/openobserve-mcp-server
+
+<span class="c"># Configure (endpoint, token, org)</span>
+cp ../config.example.env ../config.env
+
+<span class="c"># Serve MCP over HTTP on port 18080</span>
+OO_CONFIG_FILE=../config.env ./dist/openobserve-mcp-server http --listen <span class="s">:18080</span></pre>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="container">
+    <h2>Tools</h2>
+    <p class="section-sub">11 read-only tools exposed to any MCP client (Claude, WorkBuddy, Cline, …):</p>
+    <div class="tools">
+      <span class="tool-chip">list_organizations</span>
+      <span class="tool-chip">list_streams</span>
+      <span class="tool-chip">get_stream_schema</span>
+      <span class="tool-chip">query_logs</span>
+      <span class="tool-chip">query_traces</span>
+      <span class="tool-chip">list_dashboards</span>
+      <span class="tool-chip">get_dashboard</span>
+      <span class="tool-chip">list_functions</span>
+      <span class="tool-chip">aggregate_across_orgs</span>
+      <span class="tool-chip">…and more</span>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="container">
+    <p>Released under the <span class="mono"><a href="https://github.com/charlesqing/openobserve-mcp-server/blob/main/LICENSE">MIT License</a></span>
+      · Built with <span class="mono">Go</span> on the official MCP Go SDK</p>
+    <p style="margin-top:6px"><a href="https://github.com/charlesqing/openobserve-mcp-server">github.com/charlesqing/openobserve-mcp-server</a></p>
+  </div>
+</footer>
+
+</body>
+</html>

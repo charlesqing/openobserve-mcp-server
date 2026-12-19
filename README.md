@@ -282,4 +282,4 @@ Every tool call produces exactly **one JSONL record**, unaffected by `OO_LOG_FOR
 
 ## License
 
-Apache-2.0 — see [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE).
