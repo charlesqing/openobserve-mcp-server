@@ -49,6 +49,22 @@ OO_VERIFY_SSL=false
 	}
 }
 
+func TestLoadDefaultDotenvFile(t *testing.T) {
+	clearOOEnv(t)
+	dir := t.TempDir()
+	t.Chdir(dir)
+	if err := os.WriteFile(".env", []byte("OO_BASE_URL=http://default-env-host:5080\nOO_AUTH_MODE=bearer\nOO_TOKEN=t\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.BaseURL != "http://default-env-host:5080" {
+		t.Errorf("default .env not resolved: BaseURL = %q", c.BaseURL)
+	}
+}
+
 func TestLoadEnvOverridesDotenv(t *testing.T) {
 	clearOOEnv(t)
 	p := writeEnvFile(t, `OO_BASE_URL=http://file-host:5080

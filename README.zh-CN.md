@@ -36,9 +36,9 @@ go build -trimpath \
 复制示例配置并填入你的值：
 
 ```bash
-cp ../config.example.env ../config.env
-# 编辑 ../config.env，然后：
-OO_CONFIG_FILE=../config.env ./dist/openobserve-mcp-server
+cp ../.env.example ../.env
+# 编辑 ../.env，然后：
+OO_CONFIG_FILE=../.env ./dist/openobserve-mcp-server
 ```
 
 **Linux 预编译二进制（amd64/arm64）已随仓库提交**，位于 [`go/dist/linux-amd64/`](go/dist/linux-amd64/) 和 [`go/dist/linux-arm64/`](go/dist/linux-arm64/)——直接下载、`chmod +x` 运行即可，无需 Go 工具链。Windows 二进制随每个 release 附件发布。
@@ -60,7 +60,7 @@ OO_CONFIG_FILE=../config.env ./dist/openobserve-mcp-server
     "openobserve": {
       "command": "/opt/openobserve-mcp/openobserve-mcp-server",
       "env": {
-        "OO_CONFIG_FILE": "/opt/openobserve-mcp/config.env"
+        "OO_CONFIG_FILE": "/opt/openobserve-mcp/.env"
       }
     }
   }
@@ -91,7 +91,7 @@ OO_CONFIG_FILE=../config.env ./dist/openobserve-mcp-server
 用 `http` 子命令启动服务：
 
 ```bash
-OO_CONFIG_FILE=/opt/openobserve-mcp/config.env \
+OO_CONFIG_FILE=/opt/openobserve-mcp/.env \
 OO_HTTP_AUTH_TOKEN=$(openssl rand -hex 32) \
   /opt/openobserve-mcp/openobserve-mcp-server http --host 0.0.0.0 --port 8080
 ```
@@ -142,8 +142,8 @@ After=network-online.target
 [Service]
 Type=simple
 User=oo-mcp
-# config.env 中同时放 OpenObserve 凭据与 OO_HTTP_AUTH_TOKEN（建议 chmod 600，属主 oo-mcp）
-EnvironmentFile=/opt/openobserve-mcp/config.env
+# .env 中同时放 OpenObserve 凭据与 OO_HTTP_AUTH_TOKEN（建议 chmod 600，属主 oo-mcp）
+EnvironmentFile=/opt/openobserve-mcp/.env
 Environment=OO_LOG_FORMAT=json
 Environment=OO_AUDIT_LOG_FILE=/var/log/openobserve-mcp/audit.jsonl
 # 前面有 nginx/Caddy 反代时只监听本机回环；要直接对内网提供服务改为 --host 0.0.0.0（仍必须带 token）
@@ -167,11 +167,11 @@ sudo systemctl daemon-reload && sudo systemctl enable --now openobserve-mcp-serv
 curl -s http://127.0.0.1:8080/health   # {"status":"ok"}
 ```
 
-> 不要把 `OO_HTTP_AUTH_TOKEN` 直接写在 unit 的 `Environment=` 里（本机其他用户可 `systemctl cat` 看到）；放在 `EnvironmentFile` 指向的 `config.env` 并限制权限即可。
+> 不要把 `OO_HTTP_AUTH_TOKEN` 直接写在 unit 的 `Environment=` 里（本机其他用户可 `systemctl cat` 看到）；放在 `EnvironmentFile` 指向的 `.env` 并限制权限即可。
 
 ### 4. 反向代理后的 HTTP 模式（生产环境）
 
-- 生成 token：`openssl rand -hex 32` → 写入 `config.env` 的 `OO_HTTP_AUTH_TOKEN`；客户端发送 `Authorization: Bearer <token>`。
+- 生成 token：`openssl rand -hex 32` → 写入 `.env` 的 `OO_HTTP_AUTH_TOKEN`；客户端发送 `Authorization: Bearer <token>`。
 - 未设 token 时：非回环绑定**拒绝启动**（fail-closed）；回环绑定只接受直接本机连接，带转发头的反代请求返回 403。
 - TLS 在 nginx/Caddy 终结，反代到 `127.0.0.1:8080`。后端与 OpenObserve 之间的 TLS 校验由 `OO_VERIFY_SSL` 控制（默认开启，仅可信内网才考虑关闭）。
 - `/health` 默认公开供探针使用；设 `OO_HTTP_HEALTH_AUTH=true` 可一并保护（此时探针需带 Bearer token）。
@@ -194,7 +194,7 @@ location / {
 
 ### 5. Windows
 
-把 `openobserve-mcp-server.exe` 和 `config.env` 拷贝到任意目录即可——二进制完全静态。不带参数运行是 stdio 模式，`openobserve-mcp-server.exe http` 是 HTTP 模式。需要常驻 HTTP 服务可用 NSSM 或计划任务。
+把 `openobserve-mcp-server.exe` 和 `.env` 拷贝到任意目录即可——二进制完全静态。不带参数运行是 stdio 模式，`openobserve-mcp-server.exe http` 是 HTTP 模式。需要常驻 HTTP 服务可用 NSSM 或计划任务。
 
 ## 配置
 
@@ -225,7 +225,7 @@ Streamable HTTP 额外变量：
 | `OO_HTTP_METRICS_OFF` | `false` | 设为 true 关闭 `/metrics` 端点 |
 | `OO_HTTP_ALLOW_UNAUTH` | `false` | 显式关闭鉴权（仅可信内网）；非回环绑定无 token 时用它代替拒绝启动 |
 
-> 永远不要提交 `config.env`——里面是真实凭据，已被 gitignore。请用 `config.example.env` 作为模板。
+> 永远不要提交 `.env`——里面是真实凭据，已被 gitignore。请用 `.env.example` 作为模板。
 
 ## 日志与审计
 

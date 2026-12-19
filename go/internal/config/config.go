@@ -23,11 +23,15 @@ type Config struct {
 }
 
 const appDirName = "openobserve-mcp"
-const configFilename = "config.env"
+
+// legacyConfigFilename is the per-user config name kept for backwards
+// compatibility with installs created before the .env.example workflow.
+const legacyConfigFilename = "config.env"
 
 // Load resolves config with precedence: env overrides dotenv file.
-// dotenvPath may be empty; when empty the standard XDG/user config path and
-// a legacy .env.local are probed.
+// dotenvPath may be empty; when empty the working-directory `.env` (the
+// copy of .env.example) is probed first, then `.env.local`, then the
+// legacy per-user XDG path.
 func Load(dotenvPath string) (*Config, error) {
 	env := envMap()
 	merged := map[string]string{}
@@ -115,12 +119,18 @@ func resolveDotenvPath(explicit string, env map[string]string) string {
 		}
 		return ""
 	}
-	userPath := defaultConfigPath(env)
-	if _, err := os.Stat(userPath); err == nil {
-		return userPath
+	// dotenv convention: `.env` in the working directory (copied from
+	// .env.example), with `.env.local` as a machine-local override.
+	if _, err := os.Stat(".env"); err == nil {
+		return ".env"
 	}
 	if _, err := os.Stat(".env.local"); err == nil {
 		return ".env.local"
+	}
+	// Legacy per-user path kept as a fallback for existing installs.
+	userPath := defaultConfigPath(env)
+	if _, err := os.Stat(userPath); err == nil {
+		return userPath
 	}
 	return ""
 }
@@ -141,7 +151,7 @@ func defaultConfigPath(env map[string]string) string {
 		}
 		base = filepath.Join(expandUser(home), ".config")
 	}
-	return filepath.Join(base, appDirName, configFilename)
+	return filepath.Join(base, appDirName, legacyConfigFilename)
 }
 
 func expandUser(p string) string {

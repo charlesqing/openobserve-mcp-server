@@ -34,7 +34,9 @@ Usage:
   openobserve-mcp-server http ...   Streamable HTTP transport (--host --port --path --stateless)
   openobserve-mcp-server --version  print version and exit
 
-Environment: see README.md and config.example.env (OO_BASE_URL, OO_AUTH_MODE, ...).
+Environment: see README.md and .env.example (OO_BASE_URL, OO_AUTH_MODE, ...).
+Copy .env.example to .env and fill in real values; the binary loads .env
+from the working directory automatically (or point OO_CONFIG_FILE at it).
 `
 
 // applyToolTimeoutOverride honors OO_TOOL_TIMEOUT_SECONDS to override the

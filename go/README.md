@@ -51,7 +51,7 @@ stdio 模式（client 直接拉起二进制）：
     "openobserve": {
       "command": "/opt/openobserve-mcp/openobserve-mcp-server",
       "env": {
-        "OO_CONFIG_FILE": "/opt/openobserve-mcp/config.env"
+        "OO_CONFIG_FILE": "/opt/openobserve-mcp/.env"
       }
     }
   }
@@ -107,7 +107,7 @@ time=... level=WARN msg="startup probe failed: backend unreachable" err=...
 
 ```bash
 # 启动（目录在 go/）
-OO_CONFIG_FILE=../config.env OO_ORG_ID=system OO_HTTP_AUTH_TOKEN=<token> \
+OO_CONFIG_FILE=../.env OO_ORG_ID=system OO_HTTP_AUTH_TOKEN=<token> \
   ./dist/openobserve-mcp-server.exe http --port 18080
 # 另开终端：initialize 后 tools/list，或带 Bearer token 调 tools/call
 ```
@@ -122,7 +122,7 @@ OO_CONFIG_FILE=../config.env OO_ORG_ID=system OO_HTTP_AUTH_TOKEN=<token> \
 - `OO_USERNAME` / `OO_PASSWORD` 或 `OO_TOKEN`
 - `OO_TIMEOUT_SECONDS`（默认 20）、`OO_VERIFY_SSL`（默认 true）
 - `OO_CONFIG_FILE`（可选显式配置文件路径）
-- dotenv 查找顺序与 Python 一致：`OO_CONFIG_FILE` → XDG `~/.config/openobserve-mcp/config.env` → `./.env.local`
+- dotenv 查找顺序：`OO_CONFIG_FILE` → `./.env`（工作目录，从 `.env.example` 复制）→ `./.env.local` → XDG `~/.config/openobserve-mcp/config.env`（旧版兼容回退）；环境变量始终覆盖文件值
 
 HTTP 额外变量：
 

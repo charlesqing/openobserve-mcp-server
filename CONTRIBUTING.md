@@ -21,10 +21,10 @@ No OpenObserve instance is needed for development: unit tests and the end-to-end
 ## Running against a real instance
 
 ```bash
-cp config.example.env config.env   # fill in real values; config.env is gitignored
+cp .env.example .env   # fill in real values; .env is gitignored
 cd go
-OO_CONFIG_FILE=../config.env go run ./cmd/openobserve-mcp-server            # stdio
-OO_CONFIG_FILE=../config.env OO_HTTP_AUTH_TOKEN=<token> \
+OO_CONFIG_FILE=../.env go run ./cmd/openobserve-mcp-server            # stdio
+OO_CONFIG_FILE=../.env OO_HTTP_AUTH_TOKEN=<token> \
   go run ./cmd/openobserve-mcp-server http --port 18084            # streamable HTTP
 ```
 

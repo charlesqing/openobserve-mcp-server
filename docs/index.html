@@ -242,10 +242,10 @@ chmod +x openobserve-mcp-server && ./openobserve-mcp-server --version
 <span class="c"># Windows: grab openobserve-mcp-server_0.2.6_windows-amd64.zip from the</span>
 <span class="c"># releases page: https://github.com/charlesqing/openobserve-mcp-server/releases</span>
 
-<span class="c"># Configure (endpoint, token, org)</span>
-wget -O config.env https://raw.githubusercontent.com/charlesqing/openobserve-mcp-server/main/config.example.env
-<span class="c"># Edit config.env, then serve MCP over HTTP on port 18080</span>
-OO_CONFIG_FILE=./config.env ./openobserve-mcp-server http --listen <span class="s">:18080</span></pre>
+<span class="c"># Configure (endpoint, token, org) — .env is picked up automatically</span>
+wget -O .env https://raw.githubusercontent.com/charlesqing/openobserve-mcp-server/main/.env.example
+<span class="c"># Edit .env, then serve MCP over HTTP on port 18080</span>
+./openobserve-mcp-server http --listen <span class="s">:18080</span></pre>
     </div>
     <p class="section-sub" style="margin:10px 0 0;font-size:13px">Newer versions are published automatically on the <a href="https://github.com/charlesqing/openobserve-mcp-server/releases">releases page</a> — just swap the version in the URL.</p>
 
@@ -260,10 +260,10 @@ go build -trimpath \
   -o dist/openobserve-mcp-server ./cmd/openobserve-mcp-server
 
 <span class="c"># Configure (endpoint, token, org)</span>
-cp ../config.example.env ../config.env
+cp ../.env.example ../.env
 
 <span class="c"># Serve MCP over HTTP on port 18080</span>
-OO_CONFIG_FILE=../config.env ./dist/openobserve-mcp-server http --listen <span class="s">:18080</span></pre>
+OO_CONFIG_FILE=../.env ./dist/openobserve-mcp-server http --listen <span class="s">:18080</span></pre>
     </div>
   </div>
 </section>
@@ -281,7 +281,7 @@ OO_CONFIG_FILE=../config.env ./dist/openobserve-mcp-server http --listen <span c
   <span class="s">"mcpServers"</span>: {
     <span class="s">"openobserve"</span>: {
       <span class="s">"command"</span>: <span class="s">"/opt/openobserve-mcp/openobserve-mcp-server"</span>,
-      <span class="s">"env"</span>: { <span class="s">"OO_CONFIG_FILE"</span>: <span class="s">"/opt/openobserve-mcp/config.env"</span> }
+      <span class="s">"env"</span>: { <span class="s">"OO_CONFIG_FILE"</span>: <span class="s">"/opt/openobserve-mcp/.env"</span> }
     }
   }
 }</pre>
@@ -291,7 +291,7 @@ OO_CONFIG_FILE=../config.env ./dist/openobserve-mcp-server http --listen <span c
     <div class="code-wrap">
       <span class="code-label">bash</span>
 <pre><span class="c"># A token is mandatory for non-loopback binds (fail-closed)</span>
-OO_CONFIG_FILE=/opt/openobserve-mcp/config.env \
+OO_CONFIG_FILE=/opt/openobserve-mcp/.env \
 OO_HTTP_AUTH_TOKEN=$(openssl rand -hex 32) \
   /opt/openobserve-mcp/openobserve-mcp-server http --host 0.0.0.0 --port 8080</pre>
     </div>
@@ -316,8 +316,8 @@ After=network-online.target
 
 [Service]
 User=oo-mcp
-<span class="c"># Credentials + OO_HTTP_AUTH_TOKEN live in config.env (chmod 600)</span>
-EnvironmentFile=/opt/openobserve-mcp/config.env
+<span class="c"># Credentials + OO_HTTP_AUTH_TOKEN live in .env (chmod 600)</span>
+EnvironmentFile=/opt/openobserve-mcp/.env
 Environment=OO_LOG_FORMAT=json
 Environment=OO_AUDIT_LOG_FILE=/var/log/openobserve-mcp/audit.jsonl
 <span class="c"># Loopback bind when behind a reverse proxy</span>
@@ -359,7 +359,7 @@ curl -s http://127.0.0.1:8080/health   <span class="c"># {"status":"ok"}</span><
     proxy_read_timeout 300s;      <span class="c"># covers the 120s max tool timeout</span>
 }</pre>
     </div>
-    <p class="section-sub" style="margin:12px 0 0;font-size:13px">Windows: the <code>.exe</code> is fully static — copy it with <code>config.env</code> and run; for a persistent HTTP service use NSSM or Task Scheduler.</p>
+    <p class="section-sub" style="margin:12px 0 0;font-size:13px">Windows: the <code>.exe</code> is fully static — copy it with <code>.env</code> and run; for a persistent HTTP service use NSSM or Task Scheduler.</p>
   </div>
 </section>
 

@@ -36,9 +36,9 @@ go build -trimpath \
 Copy the example config and fill in your values:
 
 ```bash
-cp ../config.example.env ../config.env
-# Edit ../config.env, then:
-OO_CONFIG_FILE=../config.env ./dist/openobserve-mcp-server
+cp ../.env.example ../.env
+# Edit ../.env, then:
+OO_CONFIG_FILE=../.env ./dist/openobserve-mcp-server
 ```
 
 **Prebuilt Linux binaries (amd64/arm64) are committed to the repository**, under [`go/dist/linux-amd64/`](go/dist/linux-amd64/) and [`go/dist/linux-arm64/`](go/dist/linux-arm64/) — download, `chmod +x`, and run, no Go toolchain required. Windows binaries ship as release assets.
@@ -60,7 +60,7 @@ Point the MCP client at the binary:
     "openobserve": {
       "command": "/opt/openobserve-mcp/openobserve-mcp-server",
       "env": {
-        "OO_CONFIG_FILE": "/opt/openobserve-mcp/config.env"
+        "OO_CONFIG_FILE": "/opt/openobserve-mcp/.env"
       }
     }
   }
@@ -91,7 +91,7 @@ Or skip the config file and inline environment variables:
 Start the service with the `http` subcommand:
 
 ```bash
-OO_CONFIG_FILE=/opt/openobserve-mcp/config.env \
+OO_CONFIG_FILE=/opt/openobserve-mcp/.env \
 OO_HTTP_AUTH_TOKEN=$(openssl rand -hex 32) \
   /opt/openobserve-mcp/openobserve-mcp-server http --host 0.0.0.0 --port 8080
 ```
@@ -142,9 +142,9 @@ After=network-online.target
 [Service]
 Type=simple
 User=oo-mcp
-# Put both the OpenObserve credentials and OO_HTTP_AUTH_TOKEN in config.env
+# Put both the OpenObserve credentials and OO_HTTP_AUTH_TOKEN in .env
 # (chmod 600, owned by oo-mcp)
-EnvironmentFile=/opt/openobserve-mcp/config.env
+EnvironmentFile=/opt/openobserve-mcp/.env
 Environment=OO_LOG_FORMAT=json
 Environment=OO_AUDIT_LOG_FILE=/var/log/openobserve-mcp/audit.jsonl
 # Listen on loopback when behind nginx/Caddy; switch to --host 0.0.0.0 to serve
@@ -169,11 +169,11 @@ sudo systemctl daemon-reload && sudo systemctl enable --now openobserve-mcp-serv
 curl -s http://127.0.0.1:8080/health   # {"status":"ok"}
 ```
 
-> Do not put `OO_HTTP_AUTH_TOKEN` in the unit's `Environment=` (any local user can read it via `systemctl cat`); keep it in the `EnvironmentFile`'s `config.env` with restricted permissions instead.
+> Do not put `OO_HTTP_AUTH_TOKEN` in the unit's `Environment=` (any local user can read it via `systemctl cat`); keep it in the `EnvironmentFile`'s `.env` with restricted permissions instead.
 
 ### 4. HTTP mode behind a reverse proxy (production)
 
-- Generate a token: `openssl rand -hex 32` → set it as `OO_HTTP_AUTH_TOKEN` in `config.env`; clients send `Authorization: Bearer <token>`.
+- Generate a token: `openssl rand -hex 32` → set it as `OO_HTTP_AUTH_TOKEN` in `.env`; clients send `Authorization: Bearer <token>`.
 - Without a token: non-loopback binds **refuse to start** (fail-closed); loopback binds accept only direct local connections — proxied requests carrying forwarded headers get 403.
 - TLS terminates at nginx/Caddy, proxying to `127.0.0.1:8080`. TLS verification between the backend and OpenObserve is controlled by `OO_VERIFY_SSL` (on by default; consider disabling only on trusted internal networks).
 - `/health` is public by default for probes; set `OO_HTTP_HEALTH_AUTH=true` to protect it too (probes then need the Bearer token).
@@ -196,7 +196,7 @@ location / {
 
 ### 5. Windows
 
-Copy `openobserve-mcp-server.exe` and `config.env` into any directory — the binary is fully static. Running it without arguments is stdio mode; `openobserve-mcp-server.exe http` is HTTP mode. For a persistent HTTP service use NSSM or Task Scheduler.
+Copy `openobserve-mcp-server.exe` and `.env` into any directory — the binary is fully static. Running it without arguments is stdio mode; `openobserve-mcp-server.exe http` is HTTP mode. For a persistent HTTP service use NSSM or Task Scheduler.
 
 ## Configuration
 
@@ -227,7 +227,7 @@ Streamable HTTP extras:
 | `OO_HTTP_METRICS_OFF` | `false` | When true, disables the `/metrics` endpoint |
 | `OO_HTTP_ALLOW_UNAUTH` | `false` | Explicitly disables auth (trusted internal networks only); use it instead of the non-loopback refusal when binding without a token |
 
-> Never commit `config.env` — it holds real credentials and is already gitignored. Use `config.example.env` as the template.
+> Never commit `.env` — it holds real credentials and is already gitignored. Use `.env.example` as the template.
 
 ## Logging & audit
 
