@@ -1,0 +1,24 @@
+# Local config with real credentials — never commit
+config.env
+.env
+.env.local
+.env.*
+
+# WorkBuddy session data
+.workbuddy/
+
+# Go build artifacts — Windows binaries are not committed; the Linux
+# binaries under go/dist/linux-*/ ARE committed so they can be downloaded
+# straight from the repository without a toolchain.
+go/dist/*.exe
+*.exe
+*.test
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+*.exe~
+
+# Local audit output
+audit*.jsonl
+audit*.log

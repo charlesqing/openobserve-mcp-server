@@ -1,0 +1,55 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache-dependency-path: go/go.sum
+
+      - name: Run tests
+        working-directory: go
+        run: go test ./...
+
+      - name: Cross-compile
+        working-directory: go
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          LDFLAGS="-s -w -X github.com/alilxxey/openobserve-mcp-server/internal/version.Version=${VERSION}"
+          mkdir -p dist
+          build_and_pack() {
+            local GOOS="$1" GOARCH="$2" EXT="$3" PACKER="$4"
+            CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" go build -trimpath -ldflags "$LDFLAGS" \
+              -o "dist/openobserve-mcp-server$EXT" ./cmd/openobserve-mcp-server
+            local NAME="openobserve-mcp-server_${VERSION#v}_${GOOS}-${GOARCH}"
+            if [ "$PACKER" = "tar" ]; then
+              tar -czf "dist/${NAME}.tar.gz" -C dist "openobserve-mcp-server$EXT"
+            else
+              (cd dist && zip -q "${NAME}.zip" "openobserve-mcp-server$EXT")
+            fi
+            rm -f "dist/openobserve-mcp-server$EXT"
+          }
+          build_and_pack linux amd64 "" tar
+          build_and_pack linux arm64 "" tar
+          build_and_pack windows amd64 .exe zip
+        shell: bash
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            go/dist/*.tar.gz
+            go/dist/*.zip

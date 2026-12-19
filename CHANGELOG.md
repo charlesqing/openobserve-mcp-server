@@ -1,0 +1,44 @@
+# Changelog
+
+All notable changes to this project are documented here.
+The format follows [Keep a Changelog](https://keepachangelog.com/) and the project adheres to [Semantic Versioning](https://semver.org/).
+
+## [0.2.6] — 2026-12-15
+
+### Added
+- Startup self-check: the server probes the backend (`list_organizations`, 5s best-effort) at boot and logs the result to stderr. Failures are warnings and never block startup.
+- Context propagation: MCP client cancellations/disconnects now abort the underlying OpenObserve HTTP calls (`http.NewRequestWithContext` throughout client → api → tools).
+- Aggregate tools are capped at 50 orgs per call (`all_orgs=true` or `org_ids`) with an explicit error when exceeded.
+- `--version` flag on both modes; version is injectable via `-ldflags "-X ...internal/version.Version=vX.Y.Z"` (also applied to the User-Agent).
+- Prometheus `/metrics` endpoint (dependency-free text exposition): tool call counters by tool/status, tool and HTTP duration summaries, HTTP request counters by path/status. Disable with `OO_HTTP_METRICS_OFF=true`; auth follows the health-endpoint policy.
+- Per-tool execution deadline (`OO_TOOL_TIMEOUT_SECONDS`, default 120s) applied uniformly in the tool registration wrapper.
+- End-to-end tests over the official SDK in-memory transport (initialize → tools/list → tools/call against a fake backend).
+- Reproducible benchmark script (`benchmarks/bench_mcp.py`): measures tool-call latency across multiple MCP endpoints and isolates MCP-layer overhead from backend time. On a live instance the Go implementation's MCP-layer overhead is ~20ms vs ~54-70ms for the Python implementation it replaced.
+- GitHub Actions CI (gofmt + vet + test + cross-compile) and tag-triggered release workflow.
+- Structured logging (`log/slog`, stderr) for both transports: `OO_LOG_FORMAT=text|json`, `OO_LOG_LEVEL=debug|info|warn|error`, per-request `http_request` access logs (health/metrics at debug), `auth_denied` warnings, and `X-Request-Id` correlation headers.
+- Tool-call audit trail: exactly one JSONL record per invocation, written to `OO_AUDIT_LOG_FILE` (append-only, 0600) or stderr. Records `tool`, `status`, `duration_ms`, `resolved_orgs` (including defaulted and aggregate-expanded orgs), truncated `args`, `transport`, `remote_addr`, `request_id`, `session_id`, `user_agent`, `user`, `error`, `version`; never filtered by log level and never includes the auth token.
+- SSE tool endpoint (`/stream/tools/*`) now dispatches through an in-process tool registry instead of the internal MCP session, so request cancellation and audit metadata (request id, remote address) reach the handler; unknown query arguments are rejected with 400.
+
+### Security (production review)
+- Unified fail-closed auth middleware covering both `/mcp` and `/stream/tools/*`.
+- Non-loopback bind without a token refuses to start; a loopback bind without a token additionally rejects requests carrying `X-Forwarded-For` / `X-Real-IP` / `Forwarded` (403), so a same-host reverse proxy cannot bypass auth by connecting over loopback. Startup logs a warning when no token is configured.
+- Bearer token comparison hashes both sides with SHA-256 before the constant-time comparison, removing the token-length side channel.
+- Graceful shutdown (SIGINT/SIGTERM, 30s grace), server timeouts (`ReadHeaderTimeout=10s`, `ReadTimeout=60s`, `WriteTimeout=5min`, `IdleTimeout=120s`, `MaxHeaderBytes=1MiB`).
+- SSE tool endpoint: tool-name whitelist, argument count/key/value bounds, automatic query-parameter type coercion.
+- 32 MiB response pre-check via `Content-Length` plus a post-read size verification.
+
+### Fixed
+- SSE tool endpoint (`GET /stream/tools/{name}`) now coerces query-string arguments for nullable pointer fields: `*int`/`*float64`/`*bool` params (e.g. `timeout`) previously failed schema validation because the SDK renders them as a `"type"` array / `anyOf`; argument-type discovery now unwraps all these shapes.
+- Metrics middleware's response wrapper now implements `Unwrap()`, so SSE handlers (`/stream/*`) can clear the server write timeout through `http.ResponseController` again — previously streams were cut at the 5-minute `WriteTimeout` whenever `/metrics` was enabled (the default).
+- HTTP request metrics collapse unknown paths into a single `/other` label; arbitrary URLs can no longer grow the metrics maps without limit (unbounded label cardinality).
+- `list_organizations` now honors its declared `include_raw` argument (returns the raw `/api/organizations` payload under `raw`).
+- `OO_HTTP_MCP_PATH` without a leading slash is normalized instead of panicking at `ServeMux` registration.
+
+### Changed
+- **Single binary**: `openobserve-mcp` and `openobserve-mcp-http` are merged into one `openobserve-mcp-server` executable — stdio by default (no arguments), Streamable HTTP via the `http` subcommand, `--version` on both modes.
+- Go module path unified to `github.com/alilxxey/openobserve-mcp-server` (matches the repository and binary name).
+- Migrated the project from Python to Go (official `modelcontextprotocol/go-sdk`). Tool behavior parity was verified against a live OpenObserve instance with a 14-case differential suite (0 diffs).
+
+## [0.2.5] — Python era (archived)
+
+- Python implementation (`openobserve_mcp` + `streamable_http`) with connection pooling, per-org concurrent aggregation, HTTP bearer auth, and redacted error surfaces. Removed in 0.2.6 when the Go port became the only implementation.
