@@ -228,10 +228,30 @@
 <section id="quickstart">
   <div class="container">
     <h2>Quick start</h2>
-    <p class="section-sub">Build from source, or grab a prebuilt binary from the releases page.</p>
+    <p class="section-sub">Recommended: download the official prebuilt binary from GitHub Releases — no Go toolchain needed. Building from source works too.</p>
+
+    <h3 style="margin:28px 0 12px;font-size:17px">Option 1 · Prebuilt binary <span style="color:var(--accent);font-size:12px;font-weight:600;background:var(--accent-soft);border:1px solid rgba(232,131,58,.4);border-radius:999px;padding:2px 10px;vertical-align:2px">RECOMMENDED</span></h3>
+    <div class="code-wrap">
+      <span class="code-label">bash — Linux amd64 / arm64</span>
+<pre><span class="c"># Download and unpack (pick your arch, v0.1.0 in this example)</span>
+wget https://github.com/charlesqing/openobserve-mcp-server/releases/download/v0.1.0/openobserve-mcp-server_0.1.0_linux-amd64.tar.gz
+tar -xzf openobserve-mcp-server_0.1.0_linux-amd64.tar.gz
+chmod +x openobserve-mcp-server && ./openobserve-mcp-server --version
+
+<span class="c"># Windows: grab openobserve-mcp-server_0.1.0_windows-amd64.zip from the</span>
+<span class="c"># releases page: https://github.com/charlesqing/openobserve-mcp-server/releases</span>
+
+<span class="c"># Configure (endpoint, token, org)</span>
+wget -O config.env https://raw.githubusercontent.com/charlesqing/openobserve-mcp-server/main/config.example.env
+<span class="c"># Edit config.env, then serve MCP over HTTP on port 18080</span>
+OO_CONFIG_FILE=./config.env ./openobserve-mcp-server http --listen <span class="s">:18080</span></pre>
+    </div>
+    <p class="section-sub" style="margin:10px 0 0;font-size:13px">Newer versions are published automatically on the <a href="https://github.com/charlesqing/openobserve-mcp-server/releases">releases page</a> — just swap the version in the URL.</p>
+
+    <h3 style="margin:28px 0 12px;font-size:17px">Option 2 · Build from source</h3>
     <div class="code-wrap">
       <span class="code-label">bash</span>
-<pre><span class="c"># Build</span>
+<pre><span class="c"># Requires Go 1.26+</span>
 git clone https://github.com/charlesqing/openobserve-mcp-server.git
 cd openobserve-mcp-server/go
 go build -trimpath \
