@@ -13,7 +13,7 @@
 ## 特性
 
 - 11 个只读工具：streams、schema、日志、traces、dashboards、organizations 及对应聚合变体。
-- **一个二进制，两种传输**：`openobserve-mcp-server` 默认走 stdio，`http` 子命令启动 Streamable HTTP（含 SSE 工具端点）。
+- **一个二进制，两种传输**：`openobserve-mcp-server` 默认走 stdio，`http` 子命令启动 Streamable HTTP。
 - 通过 OpenObserve 常规 REST API 对接任意社区版实例——无需原生 `/mcp` 端点。
 - 默认安全：HTTP 工具端点 fail-closed 鉴权、常量时间 token 比较、响应体大小上限、错误脱敏。
 - **上下文贯通**：客户端断开/取消会一路传播到底层 OpenObserve HTTP 调用并中止请求。
@@ -26,9 +26,9 @@ git clone https://github.com/charlesqing/openobserve-mcp-server.git
 cd openobserve-mcp-server/go
 
 go build -trimpath \
-  -ldflags "-X github.com/charlesqing/openobserve-mcp-server/internal/version.Version=v0.2.7" \
+  -ldflags "-X github.com/charlesqing/openobserve-mcp-server/internal/version.Version=v0.2.8" \
   -o dist/openobserve-mcp-server ./cmd/openobserve-mcp-server
-./dist/openobserve-mcp-server --version   # openobserve-mcp-server v0.2.7
+./dist/openobserve-mcp-server --version   # openobserve-mcp-server v0.2.8
 ```
 
 > 不带 `-ldflags` 构建时 `--version` 显示 `dev`；正式发布应通过 ldflags 注入版本，与 release 流程一致。
@@ -127,7 +127,7 @@ OO_HTTP_AUTH_TOKEN=$(openssl rand -hex 32) \
 }
 ```
 
-HTTP 模式常用 flag 与变量：`--host`（默认 `127.0.0.1`）、`--port`（默认 `8000`）、`--path`（默认 `/mcp`）、`--stateless`（无状态模式）、`OO_HTTP_AUTH_TOKEN`（非回环绑定必须设置——否则拒绝启动）、`OO_HTTP_STATELESS=true`、`OO_HTTP_HEALTH_AUTH=true`。端点：`POST /mcp`、`GET /health`、`GET /healthz`（`/health` 的别名，供 Zabbix 使用）、`GET /stream/health`、`GET /metrics`、`GET /stream/tools/{name}`。
+HTTP 模式常用 flag 与变量：`--host`（默认 `127.0.0.1`）、`--port`（默认 `8000`）、`--path`（默认 `/mcp`）、`--stateless`（无状态模式）、`OO_HTTP_AUTH_TOKEN`（非回环绑定必须设置——否则拒绝启动）、`OO_HTTP_STATELESS=true`、`OO_HTTP_HEALTH_AUTH=true`。端点：`POST /mcp`、`GET /healthz`、`GET /metrics`。
 
 > 生产部署（含反代）请始终设置 `OO_HTTP_AUTH_TOKEN`。未设置 token 时只接受**直接的**本机回环连接：带 `X-Forwarded-For` / `X-Real-IP` / `Forwarded` 头的请求会被拒绝（403），防止"nginx 监听 127.0.0.1 且忘配 token"导致鉴权被绕过。
 
@@ -165,7 +165,7 @@ WantedBy=multi-user.target
 
 ```bash
 sudo systemctl daemon-reload && sudo systemctl enable --now openobserve-mcp-server
-curl -s http://127.0.0.1:8080/health   # {"status":"ok"}
+curl -s http://127.0.0.1:8080/healthz  # {"status":"ok"}
 ```
 
 > 不要把 `OO_HTTP_AUTH_TOKEN` 直接写在 unit 的 `Environment=` 里（本机其他用户可 `systemctl cat` 看到）；放在 `EnvironmentFile` 指向的 `.env` 并限制权限即可。
@@ -175,7 +175,7 @@ curl -s http://127.0.0.1:8080/health   # {"status":"ok"}
 - 生成 token：`openssl rand -hex 32` → 写入 `.env` 的 `OO_HTTP_AUTH_TOKEN`；客户端发送 `Authorization: Bearer <token>`。
 - 未设 token 时：非回环绑定**拒绝启动**（fail-closed）；回环绑定只接受直接本机连接，带转发头的反代请求返回 403。
 - TLS 在 nginx/Caddy 终结，反代到 `127.0.0.1:8080`。后端与 OpenObserve 之间的 TLS 校验由 `OO_VERIFY_SSL` 控制（默认开启，仅可信内网才考虑关闭）。
-- `/health` 与 `/healthz` 默认公开供探针使用；设 `OO_HTTP_HEALTH_AUTH=true` 可一并保护（此时探针需带 Bearer token）。
+- `/healthz` 默认公开供探针使用；设 `OO_HTTP_HEALTH_AUTH=true` 可一并保护（此时探针需带 Bearer token）。
 - 优雅关闭：SIGTERM 给进行中的工具调用 / SSE 流 30 秒收尾时间——在 systemd 下天然适配。
 
 nginx 示例（注意关闭缓冲，保证 SSE / Streamable HTTP 流式返回）：
@@ -238,11 +238,11 @@ Streamable HTTP 额外变量：
 
 | 变量 | 默认 | 说明 |
 |---|---|---|
-| `OO_HTTP_AUTH_TOKEN` | 空 | `/mcp` 与 `/stream/tools/*` 的 Bearer token；非回环绑定必须设置，生产（含反代）建议始终设置 |
+| `OO_HTTP_AUTH_TOKEN` | 空 | `/mcp` 的 Bearer token；非回环绑定必须设置，生产（含反代）建议始终设置 |
 | `OO_HTTP_HOST` / `OO_HTTP_PORT` | `127.0.0.1` / `8000` | 监听地址与端口（与 `--host`/`--port` 等价） |
 | `OO_HTTP_MCP_PATH` | `/mcp` | MCP 挂载路径 |
 | `OO_HTTP_STATELESS` | `false` | 无状态会话模式 |
-| `OO_HTTP_HEALTH_AUTH` | `false` | 设为 true 时 `/health`、`/healthz`、`/stream/health`、`/metrics` 也要求 token |
+| `OO_HTTP_HEALTH_AUTH` | `false` | 设为 true 时 `/healthz`、`/metrics` 也要求 token |
 | `OO_HTTP_METRICS_OFF` | `false` | 设为 true 关闭 `/metrics` 端点 |
 | `OO_HTTP_ALLOW_UNAUTH` | `false` | 显式关闭鉴权（仅可信内网）；非回环绑定无 token 时用它代替拒绝启动 |
 
@@ -264,7 +264,7 @@ stdio 与 HTTP 两种模式都输出**结构化诊断日志**和**工具调用�
 |---|---|---|
 | `startup probe OK` / `startup probe failed: backend unreachable` | info / warn | `organizations` 或 `err`（不阻断启动） |
 | `OpenObserve MCP HTTP server listening` | info | `addr`、`mcp_path` |
-| `http_request`（每请求一条） | info（`/health`、`/healthz`、`/metrics` 为 debug） | `method`、`route`（归一化，未知路径记 `/other`）、`status`、`duration_ms`、`bytes`、`remote_addr`、`request_id`、`user_agent` |
+| `http_request`（每请求一条） | info（`/healthz`、`/metrics` 为 debug） | `method`、`route`（归一化，未知路径记 `/other`）、`status`、`duration_ms`、`bytes`、`remote_addr`、`request_id`、`user_agent` |
 | `auth_denied` | warn | `route`、`reason`（`unauthorized` / `forbidden`）、`remote_addr`、`request_id`、`user_agent` |
 | `shutting down gracefully` / `http server failed` | info / error | `grace` 或 `err` |
 
@@ -296,7 +296,6 @@ stdio 与 HTTP 两种模式都输出**结构化诊断日志**和**工具调用�
 **关联与实现要点**：
 
 - HTTP 每个响应带 `X-Request-Id` 头，与 `http_request` 日志、审计记录中的 `request_id` 一致；审计按 `tool`/`request_id` 可回查到具体 HTTP 请求。
-- `/stream/tools/*` 的 SSE 端点在进程内直接调度工具（不再经内部 MCP 会话），请求取消和审计元数据（请求 ID、来源地址）能直达工具处理器；未知参数返回 400。
 - `/mcp` 的 tool call 由 SDK 处理，审计从 `CallToolRequest.Extra` 的 HTTP 头补齐 `request_id`、`session_id`、`user_agent` 与代理转发头。
 - 未内置文件轮转或 SIGHUP 重开：要么使用 systemd journald（不设 `OO_AUDIT_LOG_FILE`），要么用 `logrotate` 的 `copytruncate`（如示例 systemd unit 的 `LogsDirectory=openobserve-mcp` + `/var/log/openobserve-mcp/audit.jsonl`）。
 

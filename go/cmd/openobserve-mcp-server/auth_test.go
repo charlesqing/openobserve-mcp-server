@@ -3,11 +3,9 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -42,79 +40,21 @@ func TestAuthorizeRequest(t *testing.T) {
 	}
 }
 
-func TestCoerceArg(t *testing.T) {
-	cases := []struct {
-		value string
-		typ   string
-		want  any
-	}{
-		{"42", "integer", int64(42)},
-		{"1797233213000000", "integer", int64(1797233213000000)},
-		{"2.5", "number", 2.5},
-		{"true", "boolean", true},
-		{"false", "boolean", false},
-		{"logs", "string", "logs"},
-		{"", "string", ""},
-		{"not-a-number", "integer", "not-a-number"}, // failed coercion stays text for SDK validation
-		{"123", "string", "123"},                    // numeric-looking string stays string when schema says string
-	}
-	for _, tc := range cases {
-		got := coerceArg(tc.value, tc.typ)
-		if got != tc.want {
-			t.Errorf("coerceArg(%q, %q) = %#v (%T), want %#v (%T)",
-				tc.value, tc.typ, got, got, tc.want, tc.want)
-		}
-	}
-}
-
-func TestSchemaArgType(t *testing.T) {
-	cases := []struct {
-		name string
-		prop map[string]any
-		want string
-	}{
-		{"plain type", map[string]any{"type": "integer"}, "integer"},
-		{"nullable type array", map[string]any{"type": []any{"null", "integer"}}, "integer"},
-		{"nullable type array int first", map[string]any{"type": []any{"integer", "null"}}, "integer"},
-		{"pointer anyOf", map[string]any{"anyOf": []any{
-			map[string]any{"type": "integer"},
-			map[string]any{"type": "null"},
-		}}, "integer"},
-		{"pointer anyOf null first", map[string]any{"anyOf": []any{
-			map[string]any{"type": "null"},
-			map[string]any{"type": "boolean"},
-		}}, "boolean"},
-		{"oneOf string", map[string]any{"oneOf": []any{
-			map[string]any{"type": "string"},
-		}}, "string"},
-		{"anyOf without non-null", map[string]any{"anyOf": []any{
-			map[string]any{"type": "null"},
-		}}, ""},
-		{"unknown shape", map[string]any{"foo": "bar"}, ""},
-	}
-	for _, tc := range cases {
-		if got := schemaArgType(tc.prop); got != tc.want {
-			t.Errorf("%s: schemaArgType = %q, want %q", tc.name, got, tc.want)
-		}
-	}
-}
-
 func TestNormalizeMetricsRoute(t *testing.T) {
 	known := map[string]bool{
-		"/mcp": true, "/health": true, "/healthz": true, "/stream/health": true,
-		"/metrics": true, "/stream/tools": true,
+		"/mcp": true, "/healthz": true,
+		"/metrics": true,
 	}
 	cases := map[string]string{
 		"/mcp":                    "/mcp",
-		"/health":                 "/health",
 		"/healthz":                "/healthz",
-		"/stream/health":          "/stream/health",
 		"/metrics":                "/metrics",
-		"/stream/tools":           "/stream/tools",
-		"/stream/tools/sql":       "/stream/tools",
-		"/stream/tools/search":    "/stream/tools",
+		"/stream/tools":           "/other",
+		"/stream/tools/sql":       "/other",
+		"/stream/health":          "/other",
 		"/random-scanner/junk":    "/other",
 		"/":                       "/other",
+		"/health":                 "/other",
 		"/mcp/../admin/../health": "/other",
 	}
 	for in, want := range cases {
@@ -247,7 +187,7 @@ func TestOptionalAuthHealth(t *testing.T) {
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
 	// Default: health public.
 	pub := (&appState{}).optionalAuth(next)
-	req := httptest.NewRequest("GET", "/health", nil)
+	req := httptest.NewRequest("GET", "/healthz", nil)
 	req.RemoteAddr = "10.1.2.3:1234"
 	rec := httptest.NewRecorder()
 	pub(rec, req)
@@ -262,7 +202,7 @@ func TestOptionalAuthHealth(t *testing.T) {
 		t.Errorf("protected health = %d, want 401", rec2.Code)
 	}
 	// Valid token passes.
-	req2 := httptest.NewRequest("GET", "/health", nil)
+	req2 := httptest.NewRequest("GET", "/healthz", nil)
 	req2.RemoteAddr = "10.1.2.3:1234"
 	req2.Header.Set("Authorization", "Bearer s3cr3t")
 	rec3 := httptest.NewRecorder()
@@ -272,8 +212,8 @@ func TestOptionalAuthHealth(t *testing.T) {
 	}
 }
 
-func TestHealthzAliasPayload(t *testing.T) {
-	// /healthz shares the /health handler and the same optionalAuth policy.
+func TestHealthzPayload(t *testing.T) {
+	// /healthz is the canonical health probe route with the optionalAuth policy.
 	pub := (&appState{}).optionalAuth(http.HandlerFunc(healthHandler))
 	rec := httptest.NewRecorder()
 	pub(rec, httptest.NewRequest("GET", "/healthz", nil))
@@ -304,36 +244,6 @@ func TestMetricsHandlerDirectRoute(t *testing.T) {
 	}
 	if !strings.Contains(rec.Body.String(), "openobserve_mcp_tool_calls_total") {
 		t.Errorf("metrics body missing series: %s", rec.Body.String())
-	}
-}
-
-func TestValidateToolArgs(t *testing.T) {
-	s := &appState{argTypes: map[string]map[string]string{
-		"search_logs": {"sql": "string"},
-	}}
-	if reason := s.validateToolArgs("search_logs", url.Values{"sql": {"SELECT 1"}}); reason != "" {
-		t.Errorf("valid tool rejected: %s", reason)
-	}
-	if reason := s.validateToolArgs("nonexistent", url.Values{}); reason != "unknown tool" {
-		t.Errorf("unknown tool reason = %q", reason)
-	}
-	// Too many arguments.
-	many := url.Values{}
-	for i := 0; i < maxToolArgs+1; i++ {
-		many[fmt.Sprintf("k%d", i)] = []string{"v"}
-	}
-	if reason := s.validateToolArgs("search_logs", many); reason != "too many arguments" {
-		t.Errorf("many args reason = %q", reason)
-	}
-	// Oversized value.
-	big := url.Values{"sql": {strings.Repeat("x", maxArgValBytes+1)}}
-	if reason := s.validateToolArgs("search_logs", big); reason != "argument value too long" {
-		t.Errorf("big value reason = %q", reason)
-	}
-	// Oversized key.
-	bigKey := url.Values{strings.Repeat("k", maxArgKeyBytes+1): {"v"}}
-	if reason := s.validateToolArgs("search_logs", bigKey); reason != "argument name too long" {
-		t.Errorf("big key reason = %q", reason)
 	}
 }
 
@@ -415,10 +325,10 @@ func TestAccessLogHealthAtDebug(t *testing.T) {
 	logger := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	h := accessLogMiddleware(
 		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}),
-		func(r *http.Request) string { return "/health" },
+		func(r *http.Request) string { return "/healthz" },
 		logger,
 	)
-	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/health", nil))
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/healthz", nil))
 	if buf.Len() != 0 {
 		t.Errorf("health probe should be logged at debug only, got: %s", buf.String())
 	}
@@ -436,13 +346,13 @@ func TestAccessLogPreservesFlusherAndController(t *testing.T) {
 				f.Flush()
 			}
 			// ResponseController must be able to reach the underlying writer
-			// through the wrapper (needed for SSE write-deadline clearing).
+			// through the wrapper (needed for Streamable HTTP SSE responses).
 			if err := http.NewResponseController(w).SetWriteDeadline(time.Time{}); err != nil {
 				t.Logf("SetWriteDeadline through wrapper: %v", err)
 			}
 		}),
-		func(r *http.Request) string { return "/stream/tools" },
+		func(r *http.Request) string { return "/mcp" },
 		slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil)),
 	)
-	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/stream/tools/search_logs", nil))
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/mcp", nil))
 }

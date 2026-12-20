@@ -85,7 +85,7 @@ func (s *Store) ObserveHTTPRequest(path string, status int, d time.Duration) {
 }
 
 // Middleware wraps an http.Handler with request metrics. route is the
-// normalized path template used as the label (e.g. "/mcp", "/stream/tools").
+// normalized path template used as the label (e.g. "/mcp", "/healthz").
 func (s *Store) Middleware(route string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -95,9 +95,9 @@ func (s *Store) Middleware(route string, next http.Handler) http.Handler {
 	})
 }
 
-// statusRecorder captures the response status for metrics. For SSE streams
-// the recorded status is the one written by the first WriteHeader, which is
-// exactly what Prometheus should see.
+// statusRecorder captures the response status for metrics. For streamed
+// responses the recorded status is the one written by the first WriteHeader,
+// which is exactly what Prometheus should see.
 type statusRecorder struct {
 	http.ResponseWriter
 	status      int
@@ -114,13 +114,14 @@ func (r *statusRecorder) WriteHeader(code int) {
 }
 
 // Unwrap lets http.ResponseController reach the underlying ResponseWriter.
-// Without it, SetWriteDeadline on SSE handlers fails silently and the
+// Without it, SetWriteDeadline on streaming handlers fails silently and the
 // server-level WriteTimeout would cut long-lived streams.
 func (r *statusRecorder) Unwrap() http.ResponseWriter {
 	return r.ResponseWriter
 }
 
-// Flush passes through so SSE streaming keeps working under the recorder.
+// Flush passes through so SSE streaming (e.g. Streamable HTTP responses)
+// keeps working under the recorder.
 func (r *statusRecorder) Flush() {
 	if f, ok := r.ResponseWriter.(http.Flusher); ok {
 		f.Flush()

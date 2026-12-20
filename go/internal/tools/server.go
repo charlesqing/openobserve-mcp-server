@@ -10,7 +10,7 @@ import (
 const serverName = "OpenObserve Community MCP"
 
 // CreateServer builds the FastMCP-equivalent server with all tools registered
-// and returns the in-process registry used by the HTTP SSE endpoint. Config
+// and returns the in-process registry mirroring the MCP tool set. Config
 // is loaded lazily on first tool call so the server can boot without a valid
 // OpenObserve configuration (matches Python behavior).
 func CreateServer() (*mcp.Server, *Provider, *Registry) {

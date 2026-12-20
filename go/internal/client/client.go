@@ -352,7 +352,7 @@ func sanitizeDetail(v string) string {
 
 // PublicErrorText mirrors Python public_error_text: project API errors keep a
 // controlled message with a class-name prefix; anything else is reduced to its
-// type name. Used by the SSE endpoint.
+// type name. Used by the tool dispatch layer.
 func PublicErrorText(err error) string {
 	if err == nil {
 		return ""

@@ -13,10 +13,8 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"os/signal"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -32,40 +30,30 @@ const (
 	defaultHost = "127.0.0.1"
 	defaultPort = 8000
 
-	// SSE tool endpoint bounds (P1 hardening).
-	maxToolArgs    = 64
-	maxArgKeyBytes = 128
-	maxArgValBytes = 64 << 10 // 64 KiB accommodates complex SQL
-	shutdownGrace  = 30 * time.Second
-	probeTimeout   = 5 * time.Second
+	shutdownGrace = 30 * time.Second
+	probeTimeout  = 5 * time.Second
 )
 
 type appState struct {
 	server      *mcp.Server
 	provider    *tools.Provider
-	registry    *tools.Registry
-	caller      *mcp.ClientSession
-	argTypes    map[string]map[string]string // tool -> argument -> JSON schema type
 	authToken   string
 	allowUnauth bool
 	healthAuth  bool
 }
 
-// runHTTP runs the Streamable HTTP transport. args are the arguments after
-// the "http" subcommand (may be empty).
 // normalizeMetricsRoute bounds the path label cardinality: any request path
 // outside the known routes (scanner noise, typos, random URLs) collapses to
 // "/other" so it cannot grow the metrics maps without limit.
 func normalizeMetricsRoute(path string, known map[string]bool) string {
-	if strings.HasPrefix(path, "/stream/tools/") {
-		return "/stream/tools"
-	}
 	if known[path] {
 		return path
 	}
 	return "/other"
 }
 
+// runHTTP runs the Streamable HTTP transport. args are the arguments after
+// the "http" subcommand (may be empty).
 func runHTTP(args []string) {
 	fs := flag.NewFlagSet("http", flag.ExitOnError)
 	host := fs.String("host", envOr("OO_HTTP_HOST", defaultHost), "bind host")
@@ -96,12 +84,8 @@ func runHTTP(args []string) {
 		slog.Warn("no OO_HTTP_AUTH_TOKEN configured: only direct loopback clients are accepted; proxy-forwarded requests are rejected")
 	}
 
-	state, err := buildState(*stateless)
-	if err != nil {
-		slog.Error("failed to initialise server", "err", err)
-		os.Exit(1)
-	}
-	defer state.caller.Close()
+	state := buildState()
+	defer audit.Close()
 
 	// Tool-level deadline override (default 120s, see tools.ToolTimeout).
 	applyToolTimeoutOverride()
@@ -125,12 +109,8 @@ func runHTTP(args []string) {
 	}, &mcp.StreamableHTTPOptions{Stateless: *stateless})
 	// P0: every endpoint that can execute tools goes behind the same auth policy.
 	mux.Handle(*path, state.authMiddleware(handler))
-	mux.HandleFunc("/health", state.optionalAuth(healthHandler))
-	// /healthz is a compatibility alias for the Zabbix template convention
-	// (same payload as /health). Both routes share the optionalAuth policy.
+	// /healthz is the canonical health probe route (Zabbix template convention).
 	mux.HandleFunc("/healthz", state.optionalAuth(healthHandler))
-	mux.HandleFunc("/stream/health", state.optionalAuth(sseHealthHandler))
-	mux.Handle("/stream/tools/", state.authMiddleware(http.HandlerFunc(state.streamToolHandler)))
 
 	// /metrics: Prometheus text exposition, off by default via
 	// OO_HTTP_METRICS_OFF=true. Auth follows the health-endpoint policy so
@@ -147,8 +127,7 @@ func runHTTP(args []string) {
 	// Known routes for bounded metric/access-log labels. Anything outside
 	// this set (scanner noise, typos) collapses to "/other".
 	knownRoutes := map[string]bool{
-		*path: true, "/health": true, "/healthz": true, "/stream/health": true,
-		"/metrics": true, "/stream/tools": true,
+		*path: true, "/healthz": true, "/metrics": true,
 	}
 	routeOf := func(r *http.Request) string {
 		return normalizeMetricsRoute(r.URL.Path, knownRoutes)
@@ -156,7 +135,7 @@ func runHTTP(args []string) {
 
 	// Handler chain (outermost first): access log → request metadata →
 	// metrics → mux. Request metadata injects the correlation id and audit
-	// Info into the context so tool calls from /stream/tools can be tied
+	// Info into the context so audit records can be tied
 	// back to the HTTP request that triggered them.
 	var rootHandler http.Handler = mux
 	if metricsEnabled {
@@ -169,7 +148,7 @@ func runHTTP(args []string) {
 	rootHandler = accessLogMiddleware(rootHandler, routeOf, slog.Default())
 	srv := newHTTPServer(addr, rootHandler)
 
-	// P0: graceful shutdown so in-flight tool calls / SSE streams finish.
+	// P0: graceful shutdown so in-flight tool calls finish.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	serveErr := make(chan error, 1)
@@ -180,7 +159,7 @@ func runHTTP(args []string) {
 		if err != nil && err != http.ErrServerClosed {
 			slog.Error("http server failed", "err", err)
 			// os.Exit skips defers; flush the audit sink before dying.
-			state.caller.Close()
+			audit.Close()
 			os.Exit(1)
 		}
 	case <-ctx.Done():
@@ -213,7 +192,7 @@ func isLoopbackHost(host string) bool {
 }
 
 // newHTTPServer centralizes all timeouts. WriteTimeout is deliberately large
-// because SSE handlers clear their write deadline via ResponseController.
+// because Streamable HTTP responses can stream SSE via ResponseController.
 func newHTTPServer(addr string, handler http.Handler) *http.Server {
 	return &http.Server{
 		Addr:              addr,
@@ -224,16 +203,6 @@ func newHTTPServer(addr string, handler http.Handler) *http.Server {
 		IdleTimeout:       120 * time.Second,
 		MaxHeaderBytes:    1 << 20, // 1 MiB
 	}
-}
-
-// logRoute bounds the route label used in auth-denial logs: tool stream
-// paths collapse to their prefix so an attacker cannot spray unique paths
-// into the logs.
-func logRoute(path string) string {
-	if strings.HasPrefix(path, "/stream/tools/") {
-		return "/stream/tools"
-	}
-	return path
 }
 
 // clientIP returns the best-effort caller address for logs and audit. When
@@ -335,7 +304,7 @@ func accessLogMiddleware(next http.Handler, routeOf func(*http.Request) string, 
 			"request_id", rec.Header().Get("X-Request-Id"),
 			"user_agent", r.UserAgent(),
 		}
-		if route == "/health" || route == "/healthz" || route == "/metrics" {
+		if route == "/healthz" || route == "/metrics" {
 			logger.Debug("http_request", attrs...)
 		} else {
 			logger.Info("http_request", attrs...)
@@ -343,121 +312,14 @@ func accessLogMiddleware(next http.Handler, routeOf func(*http.Request) string, 
 	})
 }
 
-func buildState(stateless bool) (*appState, error) {
-	server, provider, registry := tools.CreateServer()
-	// In-memory client session lets the plain-HTTP SSE endpoint invoke real tools.
-	serverTransport, clientTransport := mcp.NewInMemoryTransports()
-	// Start the server first: client.Connect performs an initialize round-trip
-	// that needs the server peer already reading from its transport.
-	go func() {
-		_ = server.Run(context.Background(), serverTransport)
-	}()
-	clientImpl := &mcp.Implementation{Name: "openobserve-mcp-server-internal", Version: version.String()}
-	clientSession, err := mcp.NewClient(clientImpl, nil).Connect(context.Background(), clientTransport, nil)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create internal client session: %w", err)
-	}
-	// Cache each tool's argument types so the plain-HTTP SSE endpoint can coerce
-	// query strings (always text) into the integer/float/bool types the tool
-	// schemas require. Without this, numeric args fail schema validation.
-	argTypes, err := discoverArgTypes(context.Background(), clientSession)
-	if err != nil {
-		return nil, fmt.Errorf("failed to discover tool schemas: %w", err)
-	}
+func buildState() *appState {
+	server, provider, _ := tools.CreateServer()
 	return &appState{
 		server:   server,
 		provider: provider,
-		registry: registry,
-		caller:   clientSession,
-		argTypes: argTypes,
 		// authToken / allowUnauth / healthAuth are set by runHTTP right after
 		// buildState returns (single source of truth, no duplicate env reads).
-	}, nil
-}
-
-// schemaArgType resolves the JSON-schema type of a single property. It
-// handles the shapes the SDK generates: a plain "type" string, a "type"
-// array for nullable pointers (e.g. *int renders as ["null","integer"]),
-// and anyOf/oneOf variants; the first non-null type wins. Returns "" when
-// the type cannot be determined — the value then stays as-is and the SDK
-// reports any mismatch.
-func schemaArgType(prop map[string]any) string {
-	firstNonNull := func(v any) string {
-		if t, ok := v.(string); ok {
-			return t
-		}
-		if arr, ok := v.([]any); ok {
-			for _, item := range arr {
-				if t, ok := item.(string); ok && t != "null" {
-					return t
-				}
-			}
-		}
-		return ""
 	}
-	if t := firstNonNull(prop["type"]); t != "" {
-		return t
-	}
-	for _, key := range []string{"anyOf", "oneOf"} {
-		variants, ok := prop[key].([]any)
-		if !ok {
-			continue
-		}
-		for _, v := range variants {
-			vm, ok := v.(map[string]any)
-			if !ok {
-				continue
-			}
-			if t := firstNonNull(vm["type"]); t != "" && t != "null" {
-				return t
-			}
-		}
-	}
-	return ""
-}
-
-// discoverArgTypes reads each tool's inputSchema and returns argument types.
-func discoverArgTypes(ctx context.Context, session *mcp.ClientSession) (map[string]map[string]string, error) {
-	result, err := session.ListTools(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-	out := map[string]map[string]string{}
-	for _, tool := range result.Tools {
-		types := map[string]string{}
-		schema, _ := tool.InputSchema.(map[string]any)
-		props, _ := schema["properties"].(map[string]any)
-		for name, raw := range props {
-			if pm, ok := raw.(map[string]any); ok {
-				if t := schemaArgType(pm); t != "" {
-					types[name] = t
-				}
-			}
-		}
-		out[tool.Name] = types
-	}
-	return out, nil
-}
-
-// coerceArg converts a query-string value to the type declared by the tool
-// schema. Conversion failures leave the value as-is so the SDK reports the
-// validation error (never silently change semantics).
-func coerceArg(value string, jsonType string) any {
-	switch jsonType {
-	case "integer":
-		if n, err := strconv.ParseInt(value, 10, 64); err == nil {
-			return n
-		}
-	case "number":
-		if f, err := strconv.ParseFloat(value, 64); err == nil {
-			return f
-		}
-	case "boolean":
-		if b, err := strconv.ParseBool(value); err == nil {
-			return b
-		}
-	}
-	return value
 }
 
 func healthHandler(w http.ResponseWriter, r *http.Request) {
@@ -466,43 +328,10 @@ func healthHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 // metricsHandler renders the Prometheus text exposition. It is registered as a
-// direct route with the same optionalAuth policy as /health and /healthz.
+// direct route with the same optionalAuth policy as /healthz.
 func metricsHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", metrics.ContentType)
 	_, _ = io.WriteString(w, metrics.Default.Render())
-}
-
-func sseHealthHandler(w http.ResponseWriter, r *http.Request) {
-	flusher, ok := w.(http.Flusher)
-	if !ok {
-		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
-		return
-	}
-	// SSE is long-lived; the server's WriteTimeout must not cut it off.
-	disableWriteTimeout(w)
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-cache")
-	seq := 0
-	ticker := time.NewTicker(5 * time.Second)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-r.Context().Done():
-			return
-		case <-ticker.C:
-			seq++
-			payload, _ := json.Marshal(map[string]any{"status": "ok", "seq": seq, "ts": time.Now().Unix()})
-			fmt.Fprintf(w, "event: heartbeat\ndata: %s\n\n", payload)
-			flusher.Flush()
-		}
-	}
-}
-
-// disableWriteTimeout opts a streaming response out of the server-level
-// WriteTimeout. Best-effort: Request.Body/ResponseController are available on
-// all supported Go versions; a failure just means the default timeout applies.
-func disableWriteTimeout(w http.ResponseWriter) {
-	_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
 }
 
 // authMiddleware applies the S2 fail-closed policy to any protected handler,
@@ -515,7 +344,7 @@ func (s *appState) authMiddleware(next http.Handler) http.Handler {
 				status = http.StatusForbidden
 			}
 			slog.Warn("auth_denied",
-				"route", logRoute(r.URL.Path),
+				"route", r.URL.Path,
 				"reason", denied,
 				"remote_addr", clientIP(r),
 				"request_id", audit.InfoFromContext(r.Context()).RequestID,
@@ -534,79 +363,6 @@ func (s *appState) optionalAuth(next http.HandlerFunc) http.HandlerFunc {
 		return next
 	}
 	return s.authMiddleware(next).ServeHTTP
-}
-
-// validateToolArgs enforces explicit bounds on the SSE demo endpoint: a
-// tool-name allowlist (the registered tools) plus argument count/key/value caps.
-// Returns "" when valid, otherwise a stable error message.
-func (s *appState) validateToolArgs(toolName string, query url.Values) string {
-	if _, known := s.argTypes[toolName]; !known || toolName == "" {
-		return "unknown tool"
-	}
-	if len(query) > maxToolArgs {
-		return "too many arguments"
-	}
-	for key, values := range query {
-		if len(key) > maxArgKeyBytes {
-			return "argument name too long"
-		}
-		for _, value := range values {
-			if len(value) > maxArgValBytes {
-				return "argument value too long"
-			}
-		}
-	}
-	return ""
-}
-
-// streamToolHandler invokes a tool over the in-process registry and streams
-// the result as SSE. Running in-process (instead of through the internal MCP
-// session) keeps the caller's context intact, so cancellation and audit
-// metadata (request id, remote address) reach the tool handler.
-// Authentication is enforced by authMiddleware before this runs.
-func (s *appState) streamToolHandler(w http.ResponseWriter, r *http.Request) {
-	toolName := strings.TrimPrefix(r.URL.Path, "/stream/tools/")
-	query := r.URL.Query()
-	if reason := s.validateToolArgs(toolName, query); reason != "" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
-		return
-	}
-	types := s.argTypes[toolName]
-	args := map[string]any{}
-	for k, v := range query {
-		if _, known := types[k]; !known {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "unknown argument " + k})
-			return
-		}
-		if len(v) > 0 {
-			args[k] = coerceArg(v[0], types[k])
-		}
-	}
-	flusher, ok := w.(http.Flusher)
-	if !ok {
-		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
-		return
-	}
-	disableWriteTimeout(w)
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-cache")
-	writeSSE(w, flusher, "tool_start", map[string]any{"tool": toolName, "arguments": args})
-
-	result, err := s.registry.Call(r.Context(), toolName, args)
-	if err != nil {
-		writeSSE(w, flusher, "tool_result", map[string]any{
-			"isError": true,
-			"content": []any{err.Error()},
-		})
-	} else {
-		text, _ := json.Marshal(result)
-		writeSSE(w, flusher, "tool_result", map[string]any{
-			"isError":           false,
-			"content":           []any{string(text)},
-			"structuredContent": result,
-		})
-	}
-	writeSSE(w, flusher, "tool_end", map[string]any{"tool": toolName})
 }
 
 func (s *appState) authorize(r *http.Request) string {
@@ -669,12 +425,6 @@ func isLoopback(remote string) bool {
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
-}
-
-func writeSSE(w http.ResponseWriter, f http.Flusher, event string, data any) {
-	payload, _ := json.Marshal(data)
-	fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, payload)
-	f.Flush()
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

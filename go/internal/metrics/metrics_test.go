@@ -91,10 +91,10 @@ func (d *deadlineWriter) SetWriteDeadline(time.Time) error {
 func TestMiddlewarePreservesResponseController(t *testing.T) {
 	s := NewStore()
 	dw := &deadlineWriter{ResponseWriter: httptest.NewRecorder()}
-	h := s.Middleware("/stream/health", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := s.Middleware("/mcp", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
 	}))
-	h.ServeHTTP(dw, httptest.NewRequest("GET", "/stream/health", nil))
+	h.ServeHTTP(dw, httptest.NewRequest("GET", "/mcp", nil))
 	if !dw.set {
 		t.Fatal("ResponseController could not reach underlying writer through the metrics recorder")
 	}

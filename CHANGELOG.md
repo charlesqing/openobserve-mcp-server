@@ -5,8 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/) and the proje
 
 ## [Unreleased]
 
+## [0.2.8] — 2026-12-20
+
+### Changed
+- Removed the legacy `GET /health` route; `/healthz` is now the only health probe endpoint (Zabbix template already uses `/healthz`).
+- Removed the legacy SSE demo channel (`GET /stream/health` heartbeat and `GET /stream/tools/{name}`); HTTP mode now serves only `/healthz`, `/mcp` and `/metrics`, matching the docmost-mcp-server endpoint surface.
+
 ### Added
-- `GET /healthz` alias of `/health` for Zabbix-style probes; shares the `OO_HTTP_HEALTH_AUTH` policy and is normalized to its own metrics/access-log route.
+- `GET /healthz` health probe for Zabbix-style monitoring; shares the `OO_HTTP_HEALTH_AUTH` policy and is normalized to its own metrics/access-log route.
 - `/metrics` is now registered as a direct route with the same `optionalAuth` policy as `/healthz` (behavior unchanged, implementation aligned).
 - Prometheus `*_avg` duration gauges for tools and HTTP routes, computed from the existing sum/count summaries for direct latency scraping.
 - Zabbix 7.0 template `deploy/zabbix/zbx-template-openobserve-mcp-server.yaml`: HTTP-agent scraping of `/healthz` and `/metrics`, tool/HTTP route discovery, call/error rates, average latency, and availability/error-rate triggers.

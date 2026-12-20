@@ -129,9 +129,9 @@ func TestRegistryCallKeepsCallerContext(t *testing.T) {
 	registry := NewRegistry()
 	Register(server, provider, registry)
 
-	// The HTTP SSE endpoint passes its request context directly to Call;
-	// audit metadata must survive (previously it went through the internal
-	// MCP session and was reported as stdio without request id).
+	// In-process Registry.Call passes its request context directly to the
+	// tool handler; audit metadata must survive (the SDK's in-memory session
+	// would report it as stdio without a request id).
 	ctx := audit.WithInfo(context.Background(), audit.Info{
 		Transport:  "http",
 		RemoteAddr: "192.0.2.44:1234",

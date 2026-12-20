@@ -8,7 +8,7 @@ Python 版的 Go 重写，使用官方 [MCP Go SDK](https://github.com/modelcont
 ```bash
 cd go
 go build -trimpath \
-  -ldflags "-X github.com/charlesqing/openobserve-mcp-server/internal/version.Version=v0.2.7" \
+  -ldflags "-X github.com/charlesqing/openobserve-mcp-server/internal/version.Version=v0.2.8" \
   -o dist/openobserve-mcp-server ./cmd/openobserve-mcp-server
 ```
 
@@ -19,7 +19,7 @@ go build -trimpath \
 交叉编译示例（Linux amd64 / arm64，产物为纯静态二进制，`dist/` 下也有预编译产物）：
 
 ```bash
-LDFLAGS="-X github.com/charlesqing/openobserve-mcp-server/internal/version.Version=v0.2.7"
+LDFLAGS="-X github.com/charlesqing/openobserve-mcp-server/internal/version.Version=v0.2.8"
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "$LDFLAGS" -o dist/linux-amd64/openobserve-mcp-server ./cmd/openobserve-mcp-server
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "$LDFLAGS" -o dist/linux-arm64/openobserve-mcp-server ./cmd/openobserve-mcp-server
 ```
@@ -92,16 +92,15 @@ time=... level=WARN msg="startup probe failed: backend unreachable" err=...
 > OO_HTTP_AUTH_TOKEN=<强随机token> ./dist/openobserve-mcp-server http --host 0.0.0.0 --port 8080
 > ```
 >
-> 前面加 `Authorization: Bearer <token>` 才能访问（`/mcp` 与 `/stream/tools/*` 均要求）。
+> 前面加 `Authorization: Bearer <token>` 才能访问（`/mcp` 要求）。
 > 放在 nginx/Caddy 反代后面时也请**始终设置 token**：即使监听 `127.0.0.1`，未设 token 时携带
 > `X-Forwarded-For` / `X-Real-IP` / `Forwarded` 的请求会被直接拒绝（403）。
 
 端点：
 
 - `POST /mcp` — 标准 MCP Streamable HTTP（initialize / tools/list / tools/call）
-- `GET /health` — 健康检查（JSON）
-- `GET /stream/health` — SSE 心跳
-- `GET /stream/tools/{name}?arg=value...` — SSE 工具调用（query 参数按工具 schema 自动转换为 int/float/bool）
+- `GET /healthz` — 健康检查（JSON）
+- `GET /metrics` — Prometheus 文本格式指标
 
 用真实实例验证（启动服务后，直接用 MCP Streamable HTTP client 或 `curl` 调用 `/mcp`）：
 
@@ -128,7 +127,7 @@ HTTP 额外变量：
 
 - `OO_HTTP_HOST`（默认 127.0.0.1）、`OO_HTTP_PORT`（8000）、`OO_HTTP_MCP_PATH`（/mcp）、`OO_HTTP_STATELESS`
 - `OO_HTTP_AUTH_TOKEN` / `OO_HTTP_ALLOW_UNAUTH`（S2 鉴权，fail-closed，见下）
-- `OO_HTTP_HEALTH_AUTH`（默认 false；设为 true 则 `/health` 与 `/stream/health` 也要求鉴权）
+- `OO_HTTP_HEALTH_AUTH`（默认 false；设为 true 则 `/healthz` 与 `/metrics` 也要求鉴权）
 - `OO_HTTP_METRICS_OFF`（默认 false；设为 true 关闭 `/metrics` 端点）
 - `OO_TOOL_TIMEOUT_SECONDS`（每次工具调用的截止时间，默认 120；双入口均支持）
 
@@ -136,9 +135,9 @@ HTTP 额外变量：
 
 两种模式均提供结构化日志与工具调用审计（全部写往 stderr；stdio 的 stdout 保持纯 JSON-RPC）：
 
-- **结构化诊断日志**（`log/slog`）：`OO_LOG_FORMAT=text|json`（默认 text）、`OO_LOG_LEVEL=debug|info|warn|error`（默认 info）。每个 HTTP 请求一条 `http_request`（`method`/`route`/`status`/`duration_ms`/`bytes`/`remote_addr`/`request_id`/`user_agent`，`/health` 与 `/metrics` 降到 debug）；鉴权失败记 `auth_denied`（warn）；启动自检与优雅关闭也是带字段的结构化记录。响应头 `X-Request-Id` 与日志 `request_id` 一致。
+- **结构化诊断日志**（`log/slog`）：`OO_LOG_FORMAT=text|json`（默认 text）、`OO_LOG_LEVEL=debug|info|warn|error`（默认 info）。每个 HTTP 请求一条 `http_request`（`method`/`route`/`status`/`duration_ms`/`bytes`/`remote_addr`/`request_id`/`user_agent`，`/healthz` 与 `/metrics` 降到 debug）；鉴权失败记 `auth_denied`（warn）；启动自检与优雅关闭也是带字段的结构化记录。响应头 `X-Request-Id` 与日志 `request_id` 一致。
 - **工具调用审计**：每次工具调用固定一条 JSONL（`event=tool_call`），字段含 `tool`、`status`、`duration_ms`、`resolved_orgs`（实际查询的组织，含默认解析结果与聚合展开）、`args`（字符串截断 512B、整体超 4KB 标记 `_truncated`）、`transport`、`remote_addr`、`request_id`、`session_id`、`user_agent`、`user`、`error`、`version`。默认写 stderr；设 `OO_AUDIT_LOG_FILE=/path/audit.jsonl` 追加写入文件（0600）。审计不受 `OO_LOG_FORMAT`/`OO_LOG_LEVEL` 过滤。
-- **上下文贯通**：`/stream/tools/*` 改为进程内 Registry 调度（不再经内部 MCP 会话），工具调用直接继承 HTTP 请求上下文——取消可中止后端查询，审计元数据（`request_id`/`remote_addr`）也能到达工具处理器；未知查询参数返回 400。`/mcp` 的 tool call 从 SDK 暴露的请求头（`CallToolRequest.Extra`）补齐审计元数据。
+- **审计元数据贯通**：`/mcp` 的 tool call 从 SDK 暴露的请求头（`CallToolRequest.Extra`）补齐审计元数据（`request_id`/`remote_addr`），确保审计记录带 HTTP 来源信息。
 
 示例记录与字段说明、轮转建议见根 README「日志与审计」。
 
@@ -147,24 +146,21 @@ HTTP 额外变量：
 | 方法 & 路径 | 用途 |
 |-------------|------|
 | `POST /mcp` | MCP Streamable HTTP（JSON-RPC/SSE） |
-| `GET /health` | 存活检查 |
+| `GET /healthz` | 存活检查 |
 | `GET /metrics` | Prometheus 文本格式指标（工具调用计数/延迟、HTTP 请求计数/延迟；`OO_HTTP_METRICS_OFF=true` 关闭） |
-| `GET /stream/health` | SSE 心跳 |
-| `GET /stream/tools/{name}?arg=value` | SSE 工具调用（演示端点） |
 
-鉴权策略（fail-closed，**覆盖 `/mcp` 与 `/stream/tools/*` 两个可执行工具的端点**）：
+鉴权策略（fail-closed，**覆盖 `/mcp` 这个可执行工具端点**）：
 配置 `OO_HTTP_AUTH_TOKEN` 时所有来源须带 `Authorization: Bearer <token>`（常量时间比较）；
 未配置 token 时仅直接的本机回环连接可访问，非回环 403；此外未配置 token 时携带
 `X-Forwarded-For`/`X-Real-IP`/`Forwarded` 的请求一律 403（防同机反代绕过）；
 `OO_HTTP_ALLOW_UNAUTH=true` 显式放开（仅可信网络）。
-`/health`、`/stream/health` 默认公开供探针使用，设 `OO_HTTP_HEALTH_AUTH=true` 可一并保护。
+`/healthz`、`/metrics` 默认公开供探针/抓取使用，设 `OO_HTTP_HEALTH_AUTH=true` 可一并保护。
 
 其他生产加固：
 
 - **启动检查**：非回环绑定且未设 token/未显式放行 → 拒绝启动（不会裸奔）。
-- **优雅关闭**：收到 SIGINT/SIGTERM 后 `Shutdown`（30s 宽限），进行中的工具调用/SSE 流可收尾。
-- **超时**：`ReadHeaderTimeout=10s` / `ReadTimeout=60s` / `WriteTimeout=5min` / `IdleTimeout=120s`；SSE 流单独豁免写超时。
-- **SSE 约束**：工具名必须在已注册工具白名单内；参数数量 ≤64、键 ≤128B、值 ≤64KiB，超限返回 400。
+- **优雅关闭**：收到 SIGINT/SIGTERM 后 `Shutdown`（30s 宽限），进行中的工具调用可收尾。
+- **超时**：`ReadHeaderTimeout=10s` / `ReadTimeout=60s` / `WriteTimeout=5min` / `IdleTimeout=120s`。
 
 ## 工具（11 个，与 Python 版一致）
 
@@ -178,13 +174,13 @@ HTTP 额外变量：
 
 - **列顺序**：columns 输出模式下，Go map 无序，改为按列名排序以保证确定性。**实测对齐**：用真实 OpenObserve 实例（含显式非字母序列的 SQL）验证，上游返回的 JSON 字段本就是字母序，排序结果与预期一致。
 - **时间戳位数**：Go 参数为 int64（最大 19 位），Python 版"拒绝 >19 位输入"的路径在 Go 里不可达（类型层面无法表示）。
-- **健康检查**：Python 的 `/health` 会列出端点 URL，Go 版只返回状态摘要。
+- **健康检查**：Python 的 `/health` 会列出端点 URL，Go 版只返回状态摘要（路由为 `/healthz`）。
 - **CORS / DNS-rebinding**：Go 版未设置 CORS 中间件，也未复刻 `OO_HTTP_CORS` / `OO_HTTP_DISABLE_DNS_REBINDING`（这些由 Python SDK 处理；Go 版 `/mcp` 依赖 SDK 默认安全策略）。
 
 ## 安全
 
-- **鉴权覆盖全部工具端点**：`/mcp`（标准 Streamable HTTP）与 `/stream/tools/*`（SSE）统一走 fail-closed 策略；生产部署务必设 `OO_HTTP_AUTH_TOKEN`。
-- **启动 fail-closed**：非回环绑定无凭据拒绝启动；`/health` 精简为 `{"status":"ok"}`，不泄露版本/构建信息。
+- **鉴权覆盖工具端点**：`/mcp`（标准 Streamable HTTP）走 fail-closed 策略；生产部署务必设 `OO_HTTP_AUTH_TOKEN`。
+- **启动 fail-closed**：非回环绑定无凭据拒绝启动；`/healthz` 精简为 `{"status":"ok"}`，不泄露版本/构建信息。
 - **响应体上限**：32 MiB 预检（Content-Length）+ 读取后二次校验，超限返回明确错误，不再静默截断成 invalid JSON。
 - **org 解析失败可重试**：仅缓存成功的 org 解析结果，后端瞬时抖动不再永久锁定客户端。
 - S3 脱敏：`_format_http_error` 不回显后端原始 body，仅取结构化 `message` 并截断；第三方异常只回显类型名。

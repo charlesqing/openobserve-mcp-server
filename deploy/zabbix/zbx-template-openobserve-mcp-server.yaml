@@ -15,7 +15,7 @@ zabbix_export:
         - run the binary in HTTP mode with a reachable /healthz and /metrics
         - /healthz and /metrics are public by default; if OO_HTTP_HEALTH_AUTH=true
           is set, put a Bearer token in the HTTP agent item headers
-        - v0.2.7+healthz or later is required for /healthz and the *_avg metrics
+        - v0.2.8 or later is required for /healthz and the *_avg metrics
 
         Requirements on the Zabbix side:
         - one Zabbix host per MCP instance; the host interface address is used

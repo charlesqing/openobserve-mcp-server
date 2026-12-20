@@ -296,9 +296,9 @@ func Register(server *mcp.Server, provider *Provider, registry *Registry) {
 }
 
 // Registry dispatches registered tools in-process with the caller's context
-// intact. The HTTP SSE endpoint uses it so cancellation and audit metadata
-// (request id, remote address) reach the tool handler — the SDK's in-memory
-// session runs handlers on its own context and would lose both.
+// intact, so cancellation and audit metadata (request id, remote address)
+// reach the tool handler — the SDK's in-memory session runs handlers on its
+// own context and would lose both.
 type Registry struct {
 	mu       sync.RWMutex
 	handlers map[string]func(ctx context.Context, args map[string]any) (map[string]any, error)
@@ -365,7 +365,7 @@ func runTool[In any](ctx context.Context, name string, in In, headers http.Heade
 
 // add is a small wrapper around the generic mcp.AddTool for map outputs.
 // Each tool is exposed both over MCP (stdio / Streamable HTTP) and through
-// the in-process Registry (HTTP SSE endpoint), sharing runTool's policy.
+// the in-process Registry, sharing runTool's policy.
 func add[In any](rg *registrar, name, description string,
 	h func(context.Context, In) (map[string]any, error)) {
 	mcp.AddTool(rg.server, &mcp.Tool{Name: name, Description: description},
