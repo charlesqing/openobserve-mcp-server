@@ -127,7 +127,7 @@ OO_HTTP_AUTH_TOKEN=$(openssl rand -hex 32) \
 }
 ```
 
-HTTP 模式常用 flag 与变量：`--host`（默认 `127.0.0.1`）、`--port`（默认 `8000`）、`--path`（默认 `/mcp`）、`--stateless`（无状态模式）、`OO_HTTP_AUTH_TOKEN`（非回环绑定必须设置——否则拒绝启动）、`OO_HTTP_STATELESS=true`、`OO_HTTP_HEALTH_AUTH=true`。端点：`POST /mcp`、`GET /health`、`GET /stream/health`、`GET /metrics`、`GET /stream/tools/{name}`。
+HTTP 模式常用 flag 与变量：`--host`（默认 `127.0.0.1`）、`--port`（默认 `8000`）、`--path`（默认 `/mcp`）、`--stateless`（无状态模式）、`OO_HTTP_AUTH_TOKEN`（非回环绑定必须设置——否则拒绝启动）、`OO_HTTP_STATELESS=true`、`OO_HTTP_HEALTH_AUTH=true`。端点：`POST /mcp`、`GET /health`、`GET /healthz`（`/health` 的别名，供 Zabbix 使用）、`GET /stream/health`、`GET /metrics`、`GET /stream/tools/{name}`。
 
 > 生产部署（含反代）请始终设置 `OO_HTTP_AUTH_TOKEN`。未设置 token 时只接受**直接的**本机回环连接：带 `X-Forwarded-For` / `X-Real-IP` / `Forwarded` 头的请求会被拒绝（403），防止"nginx 监听 127.0.0.1 且忘配 token"导致鉴权被绕过。
 
@@ -175,7 +175,7 @@ curl -s http://127.0.0.1:8080/health   # {"status":"ok"}
 - 生成 token：`openssl rand -hex 32` → 写入 `.env` 的 `OO_HTTP_AUTH_TOKEN`；客户端发送 `Authorization: Bearer <token>`。
 - 未设 token 时：非回环绑定**拒绝启动**（fail-closed）；回环绑定只接受直接本机连接，带转发头的反代请求返回 403。
 - TLS 在 nginx/Caddy 终结，反代到 `127.0.0.1:8080`。后端与 OpenObserve 之间的 TLS 校验由 `OO_VERIFY_SSL` 控制（默认开启，仅可信内网才考虑关闭）。
-- `/health` 默认公开供探针使用；设 `OO_HTTP_HEALTH_AUTH=true` 可一并保护（此时探针需带 Bearer token）。
+- `/health` 与 `/healthz` 默认公开供探针使用；设 `OO_HTTP_HEALTH_AUTH=true` 可一并保护（此时探针需带 Bearer token）。
 - 优雅关闭：SIGTERM 给进行中的工具调用 / SSE 流 30 秒收尾时间——在 systemd 下天然适配。
 
 nginx 示例（注意关闭缓冲，保证 SSE / Streamable HTTP 流式返回）：
@@ -242,7 +242,7 @@ Streamable HTTP 额外变量：
 | `OO_HTTP_HOST` / `OO_HTTP_PORT` | `127.0.0.1` / `8000` | 监听地址与端口（与 `--host`/`--port` 等价） |
 | `OO_HTTP_MCP_PATH` | `/mcp` | MCP 挂载路径 |
 | `OO_HTTP_STATELESS` | `false` | 无状态会话模式 |
-| `OO_HTTP_HEALTH_AUTH` | `false` | 设为 true 时 `/health`、`/stream/health`、`/metrics` 也要求 token |
+| `OO_HTTP_HEALTH_AUTH` | `false` | 设为 true 时 `/health`、`/healthz`、`/stream/health`、`/metrics` 也要求 token |
 | `OO_HTTP_METRICS_OFF` | `false` | 设为 true 关闭 `/metrics` 端点 |
 | `OO_HTTP_ALLOW_UNAUTH` | `false` | 显式关闭鉴权（仅可信内网）；非回环绑定无 token 时用它代替拒绝启动 |
 
@@ -264,11 +264,15 @@ stdio 与 HTTP 两种模式都输出**结构化诊断日志**和**工具调用�
 |---|---|---|
 | `startup probe OK` / `startup probe failed: backend unreachable` | info / warn | `organizations` 或 `err`（不阻断启动） |
 | `OpenObserve MCP HTTP server listening` | info | `addr`、`mcp_path` |
-| `http_request`（每请求一条） | info（`/health`、`/metrics` 为 debug） | `method`、`route`（归一化，未知路径记 `/other`）、`status`、`duration_ms`、`bytes`、`remote_addr`、`request_id`、`user_agent` |
+| `http_request`（每请求一条） | info（`/health`、`/healthz`、`/metrics` 为 debug） | `method`、`route`（归一化，未知路径记 `/other`）、`status`、`duration_ms`、`bytes`、`remote_addr`、`request_id`、`user_agent` |
 | `auth_denied` | warn | `route`、`reason`（`unauthorized` / `forbidden`）、`remote_addr`、`request_id`、`user_agent` |
 | `shutting down gracefully` / `http server failed` | info / error | `grace` 或 `err` |
 
 `Authorization` token **永不写入任何日志或审计记录**。
+
+### Zabbix 监控
+
+仓库提供可直接导入的 Zabbix 7.0 模板：`deploy/zabbix/zbx-template-openobserve-mcp-server.yaml`。模板用 HTTP agent 抓取 `/healthz` 与 `/metrics`，再派生工具与 HTTP 路由发现、调用速率、平均延迟、错误率和可用性触发器。导入路径：*数据采集 → 模板 → 导入*；随后链接到指向 MCP 实例的主机，并把 `{$OO_MCP.PORT}` 设为实际端口（生产为 `18080`）。MCP 主机无需安装 Zabbix agent。
 
 ### 工具调用审计
 

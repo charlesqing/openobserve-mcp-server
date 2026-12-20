@@ -127,7 +127,7 @@ Local testing (loopback only, no token required):
 }
 ```
 
-Common HTTP-mode flags and variables: `--host` (default `127.0.0.1`), `--port` (default `8000`), `--path` (default `/mcp`), `--stateless` (stateless mode), `OO_HTTP_AUTH_TOKEN` (required for non-loopback binds — refuses to start otherwise), `OO_HTTP_STATELESS=true`, `OO_HTTP_HEALTH_AUTH=true`. Endpoints: `POST /mcp`, `GET /health`, `GET /stream/health`, `GET /metrics`, `GET /stream/tools/{name}`.
+Common HTTP-mode flags and variables: `--host` (default `127.0.0.1`), `--port` (default `8000`), `--path` (default `/mcp`), `--stateless` (stateless mode), `OO_HTTP_AUTH_TOKEN` (required for non-loopback binds — refuses to start otherwise), `OO_HTTP_STATELESS=true`, `OO_HTTP_HEALTH_AUTH=true`. Endpoints: `POST /mcp`, `GET /health`, `GET /healthz` (alias of `/health` for Zabbix), `GET /stream/health`, `GET /metrics`, `GET /stream/tools/{name}`.
 
 > For production deployments (including behind a reverse proxy) always set `OO_HTTP_AUTH_TOKEN`. Without a token, only **direct** local loopback connections are accepted: requests carrying `X-Forwarded-For` / `X-Real-IP` / `Forwarded` headers are rejected (403) to prevent auth bypass via "nginx listening on 127.0.0.1 with no token configured".
 
@@ -177,7 +177,7 @@ curl -s http://127.0.0.1:8080/health   # {"status":"ok"}
 - Generate a token: `openssl rand -hex 32` → set it as `OO_HTTP_AUTH_TOKEN` in `.env`; clients send `Authorization: Bearer <token>`.
 - Without a token: non-loopback binds **refuse to start** (fail-closed); loopback binds accept only direct local connections — proxied requests carrying forwarded headers get 403.
 - TLS terminates at nginx/Caddy, proxying to `127.0.0.1:8080`. TLS verification between the backend and OpenObserve is controlled by `OO_VERIFY_SSL` (on by default; consider disabling only on trusted internal networks).
-- `/health` is public by default for probes; set `OO_HTTP_HEALTH_AUTH=true` to protect it too (probes then need the Bearer token).
+- `/health` and `/healthz` are public by default for probes; set `OO_HTTP_HEALTH_AUTH=true` to protect them too (probes then need the Bearer token).
 - Graceful shutdown: SIGTERM gives in-flight tool calls / SSE streams 30 seconds to finish — fits systemd naturally.
 
 nginx example (note buffering must be off for SSE / Streamable HTTP streaming):
@@ -244,7 +244,7 @@ Streamable HTTP extras:
 | `OO_HTTP_HOST` / `OO_HTTP_PORT` | `127.0.0.1` / `8000` | Listen address and port (equivalent to `--host`/`--port`) |
 | `OO_HTTP_MCP_PATH` | `/mcp` | MCP mount path |
 | `OO_HTTP_STATELESS` | `false` | Stateless session mode |
-| `OO_HTTP_HEALTH_AUTH` | `false` | When true, `/health`, `/stream/health` and `/metrics` also require the token |
+| `OO_HTTP_HEALTH_AUTH` | `false` | When true, `/health`, `/healthz`, `/stream/health` and `/metrics` also require the token |
 | `OO_HTTP_METRICS_OFF` | `false` | When true, disables the `/metrics` endpoint |
 | `OO_HTTP_ALLOW_UNAUTH` | `false` | Explicitly disables auth (trusted internal networks only); use it instead of the non-loopback refusal when binding without a token |
 
@@ -266,11 +266,15 @@ Both stdio and HTTP modes emit **structured diagnostic logs** and **tool-call au
 |---|---|---|
 | `startup probe OK` / `startup probe failed: backend unreachable` | info / warn | `organizations` or `err` (never blocks startup) |
 | `OpenObserve MCP HTTP server listening` | info | `addr`, `mcp_path` |
-| `http_request` (one per request) | info (`/health`, `/metrics` are debug) | `method`, `route` (normalized; unknown paths log as `/other`), `status`, `duration_ms`, `bytes`, `remote_addr`, `request_id`, `user_agent` |
+| `http_request` (one per request) | info (`/health`, `/healthz`, `/metrics` are debug) | `method`, `route` (normalized; unknown paths log as `/other`), `status`, `duration_ms`, `bytes`, `remote_addr`, `request_id`, `user_agent` |
 | `auth_denied` | warn | `route`, `reason` (`unauthorized` / `forbidden`), `remote_addr`, `request_id`, `user_agent` |
 | `shutting down gracefully` / `http server failed` | info / error | `grace` or `err` |
 
 The `Authorization` token is **never written to any log or audit record**.
+
+### Zabbix monitoring
+
+A ready-to-import Zabbix 7.0 template is provided at `deploy/zabbix/zbx-template-openobserve-mcp-server.yaml`. It scrapes `/healthz` and `/metrics` with HTTP agent items, then derives tool/HTTP discovery, call rates, average latency, error rates and availability triggers from those two endpoints. Import it under *Data collection → Templates → Import*, link it to a host whose interface points at the MCP instance, and set `{$OO_MCP.PORT}` (production uses `18080`). No Zabbix agent is needed on the MCP host.
 
 ### Tool-call audit
 

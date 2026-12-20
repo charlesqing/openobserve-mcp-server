@@ -23,6 +23,8 @@ func TestStoreCounterAndDuration(t *testing.T) {
 		`# TYPE openobserve_mcp_tool_duration_seconds summary`,
 		`openobserve_mcp_tool_duration_seconds_sum{tool="search_logs"} 1.5`,
 		`openobserve_mcp_tool_duration_seconds_count{tool="search_logs"} 1`,
+		`# TYPE openobserve_mcp_tool_duration_seconds_avg gauge`,
+		`openobserve_mcp_tool_duration_seconds_avg{tool="search_logs"} 1.5`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("rendered output missing %q:\n%s", want, out)

@@ -126,6 +126,9 @@ func runHTTP(args []string) {
 	// P0: every endpoint that can execute tools goes behind the same auth policy.
 	mux.Handle(*path, state.authMiddleware(handler))
 	mux.HandleFunc("/health", state.optionalAuth(healthHandler))
+	// /healthz is a compatibility alias for the Zabbix template convention
+	// (same payload as /health). Both routes share the optionalAuth policy.
+	mux.HandleFunc("/healthz", state.optionalAuth(healthHandler))
 	mux.HandleFunc("/stream/health", state.optionalAuth(sseHealthHandler))
 	mux.Handle("/stream/tools/", state.authMiddleware(http.HandlerFunc(state.streamToolHandler)))
 
@@ -134,12 +137,8 @@ func runHTTP(args []string) {
 	// remote scrapes can be protected with OO_HTTP_HEALTH_AUTH=true.
 	metricsEnabled := !envFlag("OO_HTTP_METRICS_OFF")
 	if metricsEnabled {
-		metricsMux := http.NewServeMux()
-		metricsMux.HandleFunc("/metrics", func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Content-Type", metrics.ContentType)
-			_, _ = io.WriteString(w, metrics.Default.Render())
-		})
-		mux.Handle("/metrics", state.optionalAuth(metricsMux.ServeHTTP))
+		// Same direct registration and optionalAuth policy as /healthz.
+		mux.HandleFunc("/metrics", state.optionalAuth(metricsHandler))
 	}
 
 	addr := fmt.Sprintf("%s:%d", *host, *port)
@@ -148,7 +147,7 @@ func runHTTP(args []string) {
 	// Known routes for bounded metric/access-log labels. Anything outside
 	// this set (scanner noise, typos) collapses to "/other".
 	knownRoutes := map[string]bool{
-		*path: true, "/health": true, "/stream/health": true,
+		*path: true, "/health": true, "/healthz": true, "/stream/health": true,
 		"/metrics": true, "/stream/tools": true,
 	}
 	routeOf := func(r *http.Request) string {
@@ -336,7 +335,7 @@ func accessLogMiddleware(next http.Handler, routeOf func(*http.Request) string, 
 			"request_id", rec.Header().Get("X-Request-Id"),
 			"user_agent", r.UserAgent(),
 		}
-		if route == "/health" || route == "/metrics" {
+		if route == "/health" || route == "/healthz" || route == "/metrics" {
 			logger.Debug("http_request", attrs...)
 		} else {
 			logger.Info("http_request", attrs...)
@@ -464,6 +463,13 @@ func coerceArg(value string, jsonType string) any {
 func healthHandler(w http.ResponseWriter, r *http.Request) {
 	// Minimal surface: no version/build details exposed to unauthenticated callers.
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
+}
+
+// metricsHandler renders the Prometheus text exposition. It is registered as a
+// direct route with the same optionalAuth policy as /health and /healthz.
+func metricsHandler(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", metrics.ContentType)
+	_, _ = io.WriteString(w, metrics.Default.Render())
 }
 
 func sseHealthHandler(w http.ResponseWriter, r *http.Request) {

@@ -7,8 +7,10 @@
 //
 //	openobserve_mcp_tool_calls_total{tool,status}          counter
 //	openobserve_mcp_tool_duration_seconds_{sum,count}{tool} summary
+//	openobserve_mcp_tool_duration_seconds_avg{tool}          gauge
 //	openobserve_mcp_http_requests_total{path,status}        counter
 //	openobserve_mcp_http_duration_seconds_{sum,count}{path} summary
+//	openobserve_mcp_http_duration_seconds_avg{path}          gauge
 package metrics
 
 import (
@@ -172,8 +174,15 @@ func (s *Store) Render() string {
 		stem := strings.TrimSuffix(k, "_count") // "name{labels}"
 		base, labels := splitKey(stem)
 		declare(base, "summary", "Duration observations (sum/count).")
+		count := s.counters[k]
+		avg := 0.0
+		if count > 0 {
+			avg = s.seconds[stem] / count
+		}
+		declare(base+"_avg", "gauge", "Average duration in seconds.")
 		fmt.Fprintf(&b, "%s_sum%s %s\n", base, labels, formatSeconds(s.seconds[stem]))
-		fmt.Fprintf(&b, "%s_count%s %.0f\n", base, labels, s.counters[k])
+		fmt.Fprintf(&b, "%s_count%s %.0f\n", base, labels, count)
+		fmt.Fprintf(&b, "%s_avg%s %s\n", base, labels, formatSeconds(avg))
 	}
 	return b.String()
 }

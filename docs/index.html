@@ -212,7 +212,7 @@
       </div>
       <div class="card"><span class="icon">🩹</span>
         <h3>Production-ready plumbing</h3>
-        <p>Structured logging, per-call JSONL audit trail, Prometheus <code>/metrics</code>, per-tool deadlines, end-to-end cancellation, graceful shutdown.</p>
+        <p>Structured logging, per-call JSONL audit trail, Prometheus <code>/metrics</code>, <code>/healthz</code> probes with a ready-made Zabbix template, per-tool deadlines, end-to-end cancellation, graceful shutdown.</p>
       </div>
       <div class="card"><span class="icon">🔍</span>
         <h3>Read-only surface</h3>
@@ -338,7 +338,8 @@ WantedBy=multi-user.target</pre>
     <div class="code-wrap" style="margin-top:12px">
       <span class="code-label">bash</span>
 <pre>sudo systemctl daemon-reload && sudo systemctl enable --now openobserve-mcp-server
-curl -s http://127.0.0.1:8080/health   <span class="c"># {"status":"ok"}</span></pre>
+curl -s http://127.0.0.1:8080/health    <span class="c"># {"status":"ok"}</span>
+curl -s http://127.0.0.1:8080/healthz  <span class="c"># {"status":"ok"} (Zabbix alias)</span></pre>
     </div>
 
     <h3 style="margin:28px 0 12px;font-size:17px">4 · Behind a reverse proxy (production)</h3>

@@ -3,6 +3,18 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/) and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- `GET /healthz` alias of `/health` for Zabbix-style probes; shares the `OO_HTTP_HEALTH_AUTH` policy and is normalized to its own metrics/access-log route.
+- `/metrics` is now registered as a direct route with the same `optionalAuth` policy as `/healthz` (behavior unchanged, implementation aligned).
+- Prometheus `*_avg` duration gauges for tools and HTTP routes, computed from the existing sum/count summaries for direct latency scraping.
+- Zabbix 7.0 template `deploy/zabbix/zbx-template-openobserve-mcp-server.yaml`: HTTP-agent scraping of `/healthz` and `/metrics`, tool/HTTP route discovery, call/error rates, average latency, and availability/error-rate triggers.
+
+### Fixed
+- Zabbix template: keep 7d history on the `/healthz` and `/metrics` master items — with `history=0` the `last()`/`nodata()` availability triggers could not evaluate. Verified against a live Zabbix 7.0.31 import.
+- Zabbix template: the HTTP 5xx item prototype now returns `0` via `CUSTOM_VALUE` when no `status=~^5` series exist, instead of going unsupported on a clean server.
+
 ## [0.2.7] — 2026-12-19
 
 ### Added

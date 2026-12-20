@@ -1,0 +1,380 @@
+zabbix_export:
+  version: '7.0'
+  date: '2026-12-20T10:50:00Z'
+  template_groups:
+    - uuid: c7902b358cd840209d6071f23814c746
+      name: Templates/Applications
+  templates:
+    - uuid: 9a9ffed82d7f4727908f71385500d7a9
+      template: OpenObserve MCP Server by HTTP
+      name: OpenObserve MCP Server by HTTP
+      description: |
+        Monitors an OpenObserve MCP Server (Go) over HTTP, without a Zabbix agent.
+
+        Requirements on the MCP side:
+        - run the binary in HTTP mode with a reachable /healthz and /metrics
+        - /healthz and /metrics are public by default; if OO_HTTP_HEALTH_AUTH=true
+          is set, put a Bearer token in the HTTP agent item headers
+        - v0.2.7+healthz or later is required for /healthz and the *_avg metrics
+
+        Requirements on the Zabbix side:
+        - one Zabbix host per MCP instance; the host interface address is used
+          through {HOST.CONN}
+        - one HTTP master item per scrape, all other items are dependent on it
+
+        Set {$OO_MCP.PORT} to match the MCP listener (production uses 18080).
+      vendor:
+        name: charlesqing
+        version: 7.0-1
+      groups:
+        - name: Templates/Applications
+      tags:
+        - tag: class
+          value: application
+        - tag: target
+          value: openobserve-mcp
+      items:
+        - uuid: 0c42f62a74d34bafa903deec82d7dcf8
+          name: 'OpenObserve MCP: Healthz'
+          type: HTTP_AGENT
+          key: openobserve.mcp.healthz
+          delay: '{$OO_MCP.INTERVAL}'
+          history: 7d
+          value_type: TEXT
+          description: |
+            GET /healthz. The MCP server returns {"status":"ok"}. JSONPATH
+            extracts the status field; a malformed response becomes "0" so the
+            HIGH trigger fires instead of silently going unsupported. History
+            must be kept because the last()/nodata() triggers read it.
+          url: '{$OO_MCP.SCHEME}://{HOST.CONN}:{$OO_MCP.PORT}/healthz'
+          status_codes: '200'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$.status'
+              error_handler: CUSTOM_VALUE
+              error_handler_params: '0'
+          tags:
+            - tag: component
+              value: health
+        - uuid: feca406468cd4cc6aad45a474913602f
+          name: 'OpenObserve MCP: Metrics raw'
+          type: HTTP_AGENT
+          key: openobserve.mcp.metrics.raw
+          delay: '{$OO_MCP.INTERVAL}'
+          history: 7d
+          value_type: TEXT
+          description: |
+            Raw Prometheus exposition text from /metrics. Every dependent item
+            in this template derives from this single scrape. A short history
+            is kept so dependent items and LLD can still be preprocessed after
+            a trigger or frontend reload.
+          url: '{$OO_MCP.SCHEME}://{HOST.CONN}:{$OO_MCP.PORT}/metrics'
+          status_codes: '200'
+          tags:
+            - tag: component
+              value: raw
+        - uuid: f9952bbdcf3647fc9fe6c84120fe70ca
+          name: 'OpenObserve MCP: Metrics JSON'
+          type: DEPENDENT
+          key: openobserve.mcp.metrics.json
+          value_type: TEXT
+          description: |
+            Same scrape rendered as JSON by Prometheus-to-JSON preprocessing.
+            Kept for troubleshooting and ad-hoc LLD experiments.
+          preprocessing:
+            - type: PROMETHEUS_TO_JSON
+              parameters:
+                - '{__name__=~"openobserve_mcp_.*"}'
+          master_item:
+            key: openobserve.mcp.metrics.raw
+          tags:
+            - tag: component
+              value: raw
+      discovery_rules:
+        - uuid: 8560356463db4f86a0f94b835d3b334e
+          name: 'OpenObserve MCP: Tool discovery'
+          type: DEPENDENT
+          key: openobserve.mcp.tool.discovery
+          description: |
+            Discovers tools from openobserve_mcp_tool_calls_total. A tool that
+            has never been called emits no counter line and is discovered after
+            its first call, which is expected for a cumulative counter.
+          preprocessing:
+            - type: PROMETHEUS_TO_JSON
+              parameters:
+                - openobserve_mcp_tool_calls_total
+          master_item:
+            key: openobserve.mcp.metrics.raw
+          lld_macro_paths:
+            - lld_macro: '{#TOOL}'
+              path: "$.labels['tool']"
+          filter:
+            evaltype: AND
+            conditions:
+              - macro: '{#TOOL}'
+                value: '{$OO_MCP.TOOL.MATCHES}'
+                formulaid: A
+              - macro: '{#TOOL}'
+                value: '{$OO_MCP.TOOL.NOT_MATCHES}'
+                operator: NOT_MATCHES_REGEX
+                formulaid: B
+          item_prototypes:
+            - uuid: e4bc4e633ff64f638776092eaf6607bd
+              name: 'OpenObserve MCP [{#TOOL}]: Tool calls'
+              type: DEPENDENT
+              key: 'openobserve.mcp.tool.calls[{#TOOL}]'
+              value_type: FLOAT
+              units: '!r/s'
+              description: 'Calls per second for this tool, all statuses.'
+              preprocessing:
+                - type: PROMETHEUS_PATTERN
+                  parameters:
+                    - 'openobserve_mcp_tool_calls_total{tool="{#TOOL}"}'
+                    - function
+                    - sum
+                - type: CHANGE_PER_SECOND
+                - type: IN_RANGE
+                  parameters:
+                    - '0'
+                    - ''
+                  error_handler: DISCARD_VALUE
+              master_item:
+                key: openobserve.mcp.metrics.raw
+              tags:
+                - tag: component
+                  value: tools
+                - tag: tool
+                  value: '{#TOOL}'
+            - uuid: da0b39d16aa7499eb6994b58df2af662
+              name: 'OpenObserve MCP [{#TOOL}]: Tool errors'
+              type: DEPENDENT
+              key: 'openobserve.mcp.tool.errors[{#TOOL}]'
+              value_type: FLOAT
+              units: '!r/s'
+              description: 'Failed calls per second for this tool.'
+              preprocessing:
+                - type: PROMETHEUS_PATTERN
+                  parameters:
+                    - 'openobserve_mcp_tool_calls_total{tool="{#TOOL}",status="error"}'
+                    - value
+                    - ''
+                  error_handler: CUSTOM_VALUE
+                  error_handler_params: '0'
+                - type: CHANGE_PER_SECOND
+                - type: IN_RANGE
+                  parameters:
+                    - '0'
+                    - ''
+                  error_handler: DISCARD_VALUE
+              master_item:
+                key: openobserve.mcp.metrics.raw
+              tags:
+                - tag: component
+                  value: tools
+                - tag: tool
+                  value: '{#TOOL}'
+            - uuid: 272ea2ce3bc14aa2821621d569a693e4
+              name: 'OpenObserve MCP [{#TOOL}]: Tool latency (avg)'
+              type: DEPENDENT
+              key: 'openobserve.mcp.tool.latency[{#TOOL}]'
+              value_type: FLOAT
+              units: s
+              description: 'Average tool duration in seconds, computed by the server from sum/count.'
+              preprocessing:
+                - type: PROMETHEUS_PATTERN
+                  parameters:
+                    - 'openobserve_mcp_tool_duration_seconds_avg{tool="{#TOOL}"}'
+                    - value
+                    - ''
+                  error_handler: CUSTOM_VALUE
+                  error_handler_params: '0'
+              master_item:
+                key: openobserve.mcp.metrics.raw
+              tags:
+                - tag: component
+                  value: tools
+                - tag: tool
+                  value: '{#TOOL}'
+          trigger_prototypes:
+            - uuid: e9e9d2d3886e4ce2b384bff48f4871e5
+              expression: 'min(/OpenObserve MCP Server by HTTP/openobserve.mcp.tool.errors[{#TOOL}],5m) / (min(/OpenObserve MCP Server by HTTP/openobserve.mcp.tool.calls[{#TOOL}],5m) + 0.000001) * 100 > {$OO_MCP.TOOL.ERR.RATE}'
+              name: 'OpenObserve MCP [{#TOOL}]: Tool error rate above {$OO_MCP.TOOL.ERR.RATE}%'
+              priority: WARNING
+              description: |
+                Sustained error ratio for this tool over five minutes. Rates are
+                per-second derived from cumulative counters, so a process restart
+                or a single scrape blip does not create a false positive.
+              tags:
+                - tag: scope
+                  value: performance
+                - tag: tool
+                  value: '{#TOOL}'
+        - uuid: e52394c21f3440c8b06b6d47e3cef0a7
+          name: 'OpenObserve MCP: HTTP route discovery'
+          type: DEPENDENT
+          key: openobserve.mcp.http.discovery
+          description: |
+            Discovers normalized HTTP routes and status codes from
+            openobserve_mcp_http_requests_total. Unknown paths are collapsed to
+            /other by the server, so label cardinality stays bounded.
+          preprocessing:
+            - type: PROMETHEUS_TO_JSON
+              parameters:
+                - openobserve_mcp_http_requests_total
+          master_item:
+            key: openobserve.mcp.metrics.raw
+          lld_macro_paths:
+            - lld_macro: '{#PATH}'
+              path: "$.labels['path']"
+            - lld_macro: '{#STATUS}'
+              path: "$.labels['status']"
+          filter:
+            evaltype: AND
+            conditions:
+              - macro: '{#PATH}'
+                value: '{$OO_MCP.PATH.MATCHES}'
+                formulaid: A
+              - macro: '{#PATH}'
+                value: '{$OO_MCP.PATH.NOT_MATCHES}'
+                operator: NOT_MATCHES_REGEX
+                formulaid: B
+          item_prototypes:
+            - uuid: 3cd674a6dc214e4386a25211be62e5c1
+              name: 'OpenObserve MCP [{#PATH}]: HTTP {#STATUS} requests'
+              type: DEPENDENT
+              key: 'openobserve.mcp.http.requests[{#PATH},{#STATUS}]'
+              value_type: FLOAT
+              units: '!r/s'
+              description: 'Requests per second for this normalized route and status code.'
+              preprocessing:
+                - type: PROMETHEUS_PATTERN
+                  parameters:
+                    - 'openobserve_mcp_http_requests_total{path="{#PATH}",status="{#STATUS}"}'
+                    - value
+                    - ''
+                  error_handler: CUSTOM_VALUE
+                  error_handler_params: '0'
+                - type: CHANGE_PER_SECOND
+                - type: IN_RANGE
+                  parameters:
+                    - '0'
+                    - ''
+                  error_handler: DISCARD_VALUE
+              master_item:
+                key: openobserve.mcp.metrics.raw
+              tags:
+                - tag: component
+                  value: http
+                - tag: path
+                  value: '{#PATH}'
+                - tag: status
+                  value: '{#STATUS}'
+            - uuid: 5e1d6668b3c049f2bf439cd379a888e9
+              name: 'OpenObserve MCP [{#PATH}]: HTTP latency (avg)'
+              type: DEPENDENT
+              key: 'openobserve.mcp.http.latency[{#PATH}]'
+              value_type: FLOAT
+              units: s
+              description: 'Average HTTP duration in seconds, computed by the server from sum/count.'
+              preprocessing:
+                - type: PROMETHEUS_PATTERN
+                  parameters:
+                    - 'openobserve_mcp_http_duration_seconds_avg{path="{#PATH}"}'
+                    - value
+                    - ''
+                  error_handler: CUSTOM_VALUE
+                  error_handler_params: '0'
+              master_item:
+                key: openobserve.mcp.metrics.raw
+              tags:
+                - tag: component
+                  value: http
+                - tag: path
+                  value: '{#PATH}'
+            - uuid: 1a238d5b48064b9cb12782108e5cc513
+              name: 'OpenObserve MCP [{#PATH}]: HTTP 5xx requests'
+              type: DEPENDENT
+              key: 'openobserve.mcp.http.5xx[{#PATH}]'
+              value_type: FLOAT
+              units: '!r/s'
+              description: '5xx responses per second for this normalized route.'
+              preprocessing:
+                - type: PROMETHEUS_PATTERN
+                  parameters:
+                    - 'openobserve_mcp_http_requests_total{path="{#PATH}",status=~"^5"}'
+                    - function
+                    - sum
+                  error_handler: CUSTOM_VALUE
+                  error_handler_params: '0'
+                - type: CHANGE_PER_SECOND
+                - type: IN_RANGE
+                  parameters:
+                    - '0'
+                    - ''
+                  error_handler: DISCARD_VALUE
+              master_item:
+                key: openobserve.mcp.metrics.raw
+              tags:
+                - tag: component
+                  value: http
+                - tag: path
+                  value: '{#PATH}'
+          trigger_prototypes:
+            - uuid: 677c74624c0d4c58919494708fa8e5cb
+              expression: 'min(/OpenObserve MCP Server by HTTP/openobserve.mcp.http.5xx[{#PATH}],5m) > 0'
+              name: 'OpenObserve MCP [{#PATH}]: HTTP 5xx detected'
+              priority: WARNING
+              description: 'The MCP HTTP layer has returned at least one 5xx in the last five minutes.'
+              tags:
+                - tag: scope
+                  value: availability
+                - tag: path
+                  value: '{#PATH}'
+      macros:
+        - macro: '{$OO_MCP.SCHEME}'
+          value: http
+          description: 'Scheme used to reach the MCP HTTP listener.'
+        - macro: '{$OO_MCP.PORT}'
+          value: '18080'
+          description: 'MCP HTTP port. Production listener uses 18080.'
+        - macro: '{$OO_MCP.INTERVAL}'
+          value: 1m
+          description: 'Scrape interval for both HTTP master items.'
+        - macro: '{$OO_MCP.NODATA.TIMEOUT}'
+          value: 10m
+          description: 'How long the healthz probe may be silent before raising AVERAGE.'
+        - macro: '{$OO_MCP.TOOL.ERR.RATE}'
+          value: '10'
+          description: 'Tool error percentage over five minutes that raises WARNING.'
+        - macro: '{$OO_MCP.TOOL.MATCHES}'
+          value: '.*'
+          description: 'Only discover tools matching this expression.'
+        - macro: '{$OO_MCP.TOOL.NOT_MATCHES}'
+          value: '^$'
+          description: 'Skip tools matching this expression.'
+        - macro: '{$OO_MCP.PATH.MATCHES}'
+          value: '.*'
+          description: 'Only discover HTTP routes matching this expression.'
+        - macro: '{$OO_MCP.PATH.NOT_MATCHES}'
+          value: '^$'
+          description: 'Skip HTTP routes matching this expression.'
+      triggers:
+        - uuid: 94179b3f7ffe46d9a6204eb6ef908086
+          expression: 'last(/OpenObserve MCP Server by HTTP/openobserve.mcp.healthz)<>"ok"'
+          name: 'OpenObserve MCP: /healthz is not ok'
+          priority: HIGH
+          description: |
+            The MCP HTTP listener answered with something other than
+            {"status":"ok"}, or the response could not be parsed.
+          tags:
+            - tag: scope
+              value: availability
+        - uuid: dfbc7286199e48f98e060477aa90d76b
+          expression: 'nodata(/OpenObserve MCP Server by HTTP/openobserve.mcp.healthz,{$OO_MCP.NODATA.TIMEOUT})=1'
+          name: 'OpenObserve MCP: no healthz data for {$OO_MCP.NODATA.TIMEOUT}'
+          priority: AVERAGE
+          description: 'Zabbix has not received a successful healthz scrape within the timeout.'
+          tags:
+            - tag: scope
+              value: availability

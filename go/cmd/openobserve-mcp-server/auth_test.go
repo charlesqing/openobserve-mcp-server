@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/charlesqing/openobserve-mcp-server/internal/audit"
+	"github.com/charlesqing/openobserve-mcp-server/internal/metrics"
 )
 
 func TestAuthorizeRequest(t *testing.T) {
@@ -100,12 +101,13 @@ func TestSchemaArgType(t *testing.T) {
 
 func TestNormalizeMetricsRoute(t *testing.T) {
 	known := map[string]bool{
-		"/mcp": true, "/health": true, "/stream/health": true,
+		"/mcp": true, "/health": true, "/healthz": true, "/stream/health": true,
 		"/metrics": true, "/stream/tools": true,
 	}
 	cases := map[string]string{
 		"/mcp":                    "/mcp",
 		"/health":                 "/health",
+		"/healthz":                "/healthz",
 		"/stream/health":          "/stream/health",
 		"/metrics":                "/metrics",
 		"/stream/tools":           "/stream/tools",
@@ -267,6 +269,41 @@ func TestOptionalAuthHealth(t *testing.T) {
 	prot(rec3, req2)
 	if rec3.Code != http.StatusOK {
 		t.Errorf("protected health valid token = %d, want 200", rec3.Code)
+	}
+}
+
+func TestHealthzAliasPayload(t *testing.T) {
+	// /healthz shares the /health handler and the same optionalAuth policy.
+	pub := (&appState{}).optionalAuth(http.HandlerFunc(healthHandler))
+	rec := httptest.NewRecorder()
+	pub(rec, httptest.NewRequest("GET", "/healthz", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("public /healthz = %d, want 200", rec.Code)
+	}
+	var body map[string]string
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("healthz body not JSON: %v (%s)", err, rec.Body.String())
+	}
+	if body["status"] != "ok" {
+		t.Errorf("healthz status = %q, want ok", body["status"])
+	}
+}
+
+func TestMetricsHandlerDirectRoute(t *testing.T) {
+	// /metrics is a direct route with the same optionalAuth policy as /healthz.
+	metrics.Default.IncCounter("openobserve_mcp_tool_calls_total",
+		map[string]string{"tool": "test_tool", "status": "ok"})
+	pub := (&appState{}).optionalAuth(http.HandlerFunc(metricsHandler))
+	rec := httptest.NewRecorder()
+	pub(rec, httptest.NewRequest("GET", "/metrics", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("public /metrics = %d, want 200", rec.Code)
+	}
+	if got := rec.Header().Get("Content-Type"); got != metrics.ContentType {
+		t.Errorf("Content-Type = %q, want %q", got, metrics.ContentType)
+	}
+	if !strings.Contains(rec.Body.String(), "openobserve_mcp_tool_calls_total") {
+		t.Errorf("metrics body missing series: %s", rec.Body.String())
 	}
 }
 
