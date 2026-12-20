@@ -172,6 +172,8 @@ HTTP 额外变量：
 `list_dashboards`、`get_dashboard`、`get_latest_traces`、`list_streams_aggregate`、
 `search_logs_aggregate`、`list_organizations`
 
+每个工具的用途与主要入参见根目录 [README 的 Tools 章节](../README.md#tools)。
+
 ## 与 Python 版的已知差异
 
 - **列顺序**：columns 输出模式下，Go map 无序，改为按列名排序以保证确定性。**实测对齐**：用真实 OpenObserve 实例（含显式非字母序列的 SQL）验证，上游返回的 JSON 字段本就是字母序，排序结果与预期一致。

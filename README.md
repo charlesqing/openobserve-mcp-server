@@ -41,7 +41,7 @@ cp ../.env.example ../.env
 OO_CONFIG_FILE=../.env ./dist/openobserve-mcp-server
 ```
 
-**Prebuilt Linux binaries (amd64/arm64) are committed to the repository**, under [`go/dist/linux-amd64/`](go/dist/linux-amd64/) and [`go/dist/linux-arm64/`](go/dist/linux-arm64/) — download, `chmod +x`, and run, no Go toolchain required. Windows binaries ship as release assets.
+**Prebuilt binaries are published on the [Releases page](https://github.com/charlesqing/openobserve-mcp-server/releases/latest)** for Linux (amd64/arm64) and Windows (amd64) — download, `chmod +x`, and run; each archive includes `.env.example` and a systemd unit example. Linux binaries are also committed under [`go/dist/linux-amd64/`](go/dist/linux-amd64/) and [`go/dist/linux-arm64/`](go/dist/linux-arm64/) for convenience.
 
 ## Deployment
 
@@ -199,6 +199,26 @@ location / {
 
 Copy `openobserve-mcp-server.exe` and `.env` into any directory — the binary is fully static. Running it without arguments is stdio mode; `openobserve-mcp-server.exe http` is HTTP mode. For a persistent HTTP service use NSSM or Task Scheduler.
 
+## Tools
+
+All 11 tools are **read-only** — none can modify streams, dashboards or organizations. Single-org tools accept an optional `org_id` (the configured/default org is used when omitted); the two aggregate tools take `org_ids` and/or `all_orgs` instead.
+
+| Tool | Purpose | Key inputs |
+|---|---|---|
+| `list_streams` | List streams in an organization (`logs` by default) | `org_id`, `stream_type`, `keyword`, `limit`, `offset`, `sort` |
+| `get_stream_schema` | Inspect the schema and field preview of one stream | `org_id`, `stream_name`, `fields_limit` |
+| `search_logs` | Full SQL search over logs | `sql`, `start_time`, `end_time`, `limit`, `output_format`, `org_id` |
+| `search_around` | Fetch records surrounding an anchor log entry | `stream_name`, `key`, `size`, `regions`, `org_id` |
+| `search_values` | Distinct values of one or more fields in a time range | `stream_name`, `fields`, `start_time`, `end_time`, `filter_query`, `org_id` |
+| `list_dashboards` | List dashboards, optionally filtered by folder/title | `org_id`, `folder`, `title`, `page_size` |
+| `get_dashboard` | Fetch one dashboard definition by id | `org_id`, `dashboard_id` |
+| `get_latest_traces` | Latest trace records from a trace stream | `org_id`, `stream_name`, `start_time`, `end_time`, `filter_query`, `size` |
+| `list_streams_aggregate` | List streams across multiple organizations in one call | `org_ids`, `all_orgs`, `stream_type`, `keyword` |
+| `search_logs_aggregate` | Run one SQL search across multiple organizations and merge results | `sql`, `start_time`, `end_time`, `org_ids`, `all_orgs` |
+| `list_organizations` | List every organization visible to the current credentials | `include_raw` |
+
+Time arguments (`start_time`, `end_time`, `key`) accept Unix timestamps in seconds, milliseconds, microseconds or nanoseconds and are normalized internally. Every tool also accepts `include_raw` to include the raw upstream response. Aggregate tools expand the target organizations and query them concurrently (up to 50 orgs / 8 workers).
+
 ## Configuration
 
 | Variable | Required | Description |
@@ -254,7 +274,7 @@ The `Authorization` token is **never written to any log or audit record**.
 
 ### Tool-call audit
 
-Every tool call produces exactly **one JSONL record**, unaffected by `OO_LOG_FORMAT` / `OO_LOG_LEVEL` (audit retention requirement):
+Every tool call produces exactly **one JSONL record**, unaffected by `OO_LOG_FORMAT` / `OO_LOG_LEVEL` (audit retention requirement). The `version` field below is from a sample captured on an earlier build; it always reflects the binary that emitted the record:
 
 ```json
 {"ts":"2026-12-17T09:57:50.7072094+08:00","event":"tool_call","tool":"search_logs","status":"ok","duration_ms":25.661,"resolved_orgs":["system"],"args":{"sql":"SELECT count(*) FROM \"e9_oa_linuxlog\"","org_id":"system"},"transport":"http","remote_addr":"10.0.0.8:59256","request_id":"dfd952d2a0ae5393","session_id":"SLQGBBLRFECF7H7D4FRAN7RGUY","user_agent":"mcp-client/1.0","user":"oo-mcp","version":"v0.2.6"}

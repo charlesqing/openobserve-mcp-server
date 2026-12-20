@@ -41,7 +41,7 @@ cp ../.env.example ../.env
 OO_CONFIG_FILE=../.env ./dist/openobserve-mcp-server
 ```
 
-**Linux 预编译二进制（amd64/arm64）已随仓库提交**，位于 [`go/dist/linux-amd64/`](go/dist/linux-amd64/) 和 [`go/dist/linux-arm64/`](go/dist/linux-arm64/)——直接下载、`chmod +x` 运行即可，无需 Go 工具链。Windows 二进制随每个 release 附件发布。
+**预编译二进制发布在 [Releases 页面](https://github.com/charlesqing/openobserve-mcp-server/releases/latest)**，覆盖 Linux（amd64/arm64）与 Windows（amd64）——下载后 `chmod +x` 即可运行；每个压缩包内含 `.env.example` 与 systemd unit 示例。Linux 二进制也随仓库提交在 [`go/dist/linux-amd64/`](go/dist/linux-amd64/) 和 [`go/dist/linux-arm64/`](go/dist/linux-arm64/)，方便直接取用。
 
 ## 部署
 
@@ -197,6 +197,26 @@ location / {
 
 把 `openobserve-mcp-server.exe` 和 `.env` 拷贝到任意目录即可——二进制完全静态。不带参数运行是 stdio 模式，`openobserve-mcp-server.exe http` 是 HTTP 模式。需要常驻 HTTP 服务可用 NSSM 或计划任务。
 
+## 工具
+
+全部 11 个工具均为**只读**——不会修改 stream、dashboard 或组织。单组织工具接受可选 `org_id`（省略时使用配置/默认组织）；两个聚合工具改为接受 `org_ids` 和/或 `all_orgs`。
+
+| 工具 | 用途 | 主要入参 |
+|---|---|---|
+| `list_streams` | 列出组织内的 stream（默认 `logs`） | `org_id`, `stream_type`, `keyword`, `limit`, `offset`, `sort` |
+| `get_stream_schema` | 查看单个 stream 的 schema 与字段预览 | `org_id`, `stream_name`, `fields_limit` |
+| `search_logs` | 对日志执行完整 SQL 查询 | `sql`, `start_time`, `end_time`, `limit`, `output_format`, `org_id` |
+| `search_around` | 取某条锚点日志前后的记录 | `stream_name`, `key`, `size`, `regions`, `org_id` |
+| `search_values` | 查询时间范围内一个或多个字段的去重值 | `stream_name`, `fields`, `start_time`, `end_time`, `filter_query`, `org_id` |
+| `list_dashboards` | 列出仪表盘，可按文件夹/标题过滤 | `org_id`, `folder`, `title`, `page_size` |
+| `get_dashboard` | 按 id 获取单个仪表盘定义 | `org_id`, `dashboard_id` |
+| `get_latest_traces` | 获取 trace stream 中最近的 trace 记录 | `org_id`, `stream_name`, `start_time`, `end_time`, `filter_query`, `size` |
+| `list_streams_aggregate` | 一次调用列出多个组织的 stream | `org_ids`, `all_orgs`, `stream_type`, `keyword` |
+| `search_logs_aggregate` | 跨多个组织执行同一 SQL 查询并合并结果 | `sql`, `start_time`, `end_time`, `org_ids`, `all_orgs` |
+| `list_organizations` | 列出当前凭据可见的所有组织 | `include_raw` |
+
+时间参数（`start_time`、`end_time`、`key`）接受秒/毫秒/微秒/纳秒级的 Unix 时间戳，内部会自动归一化。所有工具都支持 `include_raw` 以附带上游原始响应。聚合工具会展开目标组织并并发查询（最多 50 个 org / 8 个 worker）。
+
 ## 配置
 
 | 变量 | 必填 | 说明 |
@@ -252,7 +272,7 @@ stdio 与 HTTP 两种模式都输出**结构化诊断日志**和**工具调用�
 
 ### 工具调用审计
 
-每次工具调用固定产生**一条 JSONL 记录**，不受 `OO_LOG_FORMAT` / `OO_LOG_LEVEL` 影响（满足审计留存要求）：
+每次工具调用固定产生**一条 JSONL 记录**，不受 `OO_LOG_FORMAT` / `OO_LOG_LEVEL` 影响（满足审计留存要求）。下方示例的 `version` 字段来自早期构建的抓样，该字段始终记录实际产生日志的二进制版本：
 
 ```json
 {"ts":"2026-12-17T09:57:50.7072094+08:00","event":"tool_call","tool":"search_logs","status":"ok","duration_ms":25.661,"resolved_orgs":["system"],"args":{"sql":"SELECT count(*) FROM \"e9_oa_linuxlog\"","org_id":"system"},"transport":"http","remote_addr":"10.0.0.8:59256","request_id":"dfd952d2a0ae5393","session_id":"SLQGBBLRFECF7H7D4FRAN7RGUY","user_agent":"mcp-client/1.0","user":"oo-mcp","version":"v0.2.6"}
