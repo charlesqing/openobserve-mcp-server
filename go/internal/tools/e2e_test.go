@@ -133,3 +133,25 @@ func TestE2EUnknownToolRejected(t *testing.T) {
 		t.Fatalf("expected unknown-tool error, got err=%v", err)
 	}
 }
+
+func TestE2EMultiOrgErrorIsReadable(t *testing.T) {
+	cs, _ := newE2EServer(t) // fake backend returns alpha + beta, cfg has no OrgID
+
+	call, err := cs.CallTool(t.Context(), &mcp.CallToolParams{
+		Name:      "search_logs",
+		Arguments: map[string]any{"sql": "SELECT 1", "start_time": int64(1700000000), "end_time": int64(1700003600)},
+	})
+	if err != nil {
+		t.Fatalf("call search_logs: %v", err)
+	}
+	if !call.IsError {
+		t.Fatal("expected multi-org error")
+	}
+	out := firstText(t, call)
+	if strings.Contains(out, "*errors.errorString") {
+		t.Errorf("error text leaked Go type name: %s", out)
+	}
+	if !strings.Contains(out, "Set OO_ORG_ID") || !strings.Contains(out, "alpha") {
+		t.Errorf("error text lost actionable detail: %s", out)
+	}
+}

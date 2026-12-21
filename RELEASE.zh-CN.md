@@ -41,12 +41,14 @@ git push origin v0.1.1
 | 2. Cross-compile | `CGO_ENABLED=0` + `-trimpath -ldflags "-s -w -X ...version.Version=<tag>"`，产出 3 个包 |
 | 3. Create Release | `softprops/action-gh-release@v2`，自动生成 Release Notes，上传产物 |
 
-产出的 3 个产物（版本号取 tag，去掉 `v` 前缀）：
+产出的 5 个产物（版本号取 tag，去掉 `v` 前缀）：
 
 | 文件 | 平台 | 打包格式 |
 |---|---|---|
 | `openobserve-mcp-server_X.Y.Z_linux-amd64.tar.gz` | Linux x86_64 | tar.gz，内含二进制 + `.env.example` + systemd 示例 unit |
 | `openobserve-mcp-server_X.Y.Z_linux-arm64.tar.gz` | Linux ARM64 | tar.gz，内容同上 |
+| `openobserve-mcp-server_X.Y.Z_darwin-amd64.tar.gz` | macOS（Intel） | tar.gz，内容同上 |
+| `openobserve-mcp-server_X.Y.Z_darwin-arm64.tar.gz` | macOS（Apple Silicon） | tar.gz，内容同上 |
 | `openobserve-mcp-server_X.Y.Z_windows-amd64.zip` | Windows x86_64 | zip，内含 exe + `.env.example` + systemd 示例 unit |
 
 ## 四、发布后验证

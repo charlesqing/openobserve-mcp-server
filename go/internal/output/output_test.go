@@ -82,3 +82,42 @@ func TestKubeProfileDropsFields(t *testing.T) {
 		t.Error("message should be preserved")
 	}
 }
+
+func TestShapeRecordGenericSmallIsZeroCopy(t *testing.T) {
+	hit := M{"_timestamp": int64(123), "message": "hello"}
+	got := shapeRecord(hit, "generic")
+	got["message"] = "mutated"
+	if hit["message"] != "mutated" {
+		t.Error("generic small record should reuse the original map (zero-copy)")
+	}
+}
+
+func TestShapeRecordCompactFiltersNoise(t *testing.T) {
+	hit := M{}
+	for i := 0; i < 10; i++ {
+		hit[string(rune('a'+i))] = i
+	}
+	hit["_timestamp"] = int64(123)
+	hit["_p"] = "noise"
+	got := shapeRecord(hit, "generic")
+	if _, ok := got["_p"]; ok {
+		t.Error("noisy field _p not filtered from compact record")
+	}
+	if got["_timestamp"] != int64(123) {
+		t.Error("timestamp lost")
+	}
+}
+
+func TestShapeRecordKubernetesProfile(t *testing.T) {
+	hit := M{"_timestamp": int64(1), "message": "ok", "kubernetes_container_id": "abc", "kubernetes_pod_ip": "1.2.3.4"}
+	got := shapeRecord(hit, "kubernetes_compact")
+	if _, ok := got["kubernetes_container_id"]; ok {
+		t.Error("kubernetes_container_id should be dropped")
+	}
+	if _, ok := got["kubernetes_pod_ip"]; ok {
+		t.Error("kubernetes_pod_ip should be dropped")
+	}
+	if got["message"] != "ok" {
+		t.Error("message should be preserved")
+	}
+}

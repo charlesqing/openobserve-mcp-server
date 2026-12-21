@@ -41,7 +41,7 @@ cp ../.env.example ../.env
 OO_CONFIG_FILE=../.env ./dist/openobserve-mcp-server
 ```
 
-**Prebuilt binaries are published on the [Releases page](https://github.com/charlesqing/openobserve-mcp-server/releases/latest)** for Linux (amd64/arm64) and Windows (amd64) — download, `chmod +x`, and run; each archive includes `.env.example` and a systemd unit example. Linux binaries are also committed under [`go/dist/linux-amd64/`](go/dist/linux-amd64/) and [`go/dist/linux-arm64/`](go/dist/linux-arm64/) for convenience.
+**Prebuilt binaries are published on the [Releases page](https://github.com/charlesqing/openobserve-mcp-server/releases/latest)** for Linux (amd64/arm64), macOS (amd64/arm64, Intel & Apple Silicon) and Windows (amd64) — download, `chmod +x`, and run; each archive includes `.env.example` and a systemd unit example. Linux binaries are also committed under [`go/dist/linux-amd64/`](go/dist/linux-amd64/) and [`go/dist/linux-arm64/`](go/dist/linux-arm64/) for convenience.
 
 ## Deployment
 

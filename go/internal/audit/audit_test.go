@@ -1,12 +1,14 @@
 package audit
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"unicode/utf8"
 )
@@ -161,5 +163,37 @@ func TestSetResolvedOrgsAndFromContext(t *testing.T) {
 	call.mu.Unlock()
 	if len(got) != 2 || got[0] != "alpha" || got[1] != "beta" {
 		t.Fatalf("resolved = %v", got)
+	}
+}
+
+func TestAsyncWriterNoLossUnderConcurrency(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "audit.jsonl")
+	t.Setenv("OO_AUDIT_LOG_FILE", path)
+	if err := Init(); err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	const n = 200
+	var wg sync.WaitGroup
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			writeLine([]byte(`{"tool":"probe"}` + "\n"))
+		}()
+	}
+	wg.Wait()
+	Close() // drains the queue
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := 0
+	for _, line := range bytes.Split(b, []byte("\n")) {
+		if len(line) > 0 {
+			lines++
+		}
+	}
+	if lines != n {
+		t.Errorf("expected %d audit lines, got %d", n, lines)
 	}
 }

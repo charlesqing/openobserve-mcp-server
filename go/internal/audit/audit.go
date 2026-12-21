@@ -96,10 +96,14 @@ func InfoFromHeaders(h http.Header) Info {
 	}
 }
 
+const auditQueueSize = 1024
+
 var (
 	mu       sync.Mutex
 	out      *os.File // nil → stderr
 	userName string
+	queue    chan []byte
+	queueWG  sync.WaitGroup
 )
 
 // Init configures the audit sink and the local OS user recorded for stdio
@@ -123,11 +127,53 @@ func Init() error {
 	}
 	out = f
 	mu.Unlock()
+	startWriter()
 	return nil
 }
 
-// Close releases the audit file, if one was opened.
+// startWriter launches the background writer if one is not running. It is
+// called by Init each time the sink is configured, so repeated Init/Close
+// cycles (tests, config reload) always get a live writer.
+func startWriter() {
+	mu.Lock()
+	defer mu.Unlock()
+	if queue != nil {
+		return
+	}
+	queue = make(chan []byte, auditQueueSize)
+	queueWG.Add(1)
+	go func() {
+		defer queueWG.Done()
+		for line := range queue {
+			writeLineSync(line)
+		}
+	}()
+}
+
+func writeLineSync(line []byte) {
+	mu.Lock()
+	defer mu.Unlock()
+	if out != nil {
+		if _, err := out.Write(line); err == nil {
+			return
+		}
+	}
+	_, _ = os.Stderr.Write(line)
+}
+
+// Close drains queued records then releases the audit file. It is called on
+// graceful shutdown so the async writer cannot lose the final lines.
 func Close() {
+	mu.Lock()
+	q := queue
+	queue = nil
+	if q != nil {
+		close(q) // serialized with every writeLine enqueue under mu
+	}
+	mu.Unlock()
+	if q != nil {
+		queueWG.Wait()
+	}
 	mu.Lock()
 	defer mu.Unlock()
 	if out != nil {
@@ -136,18 +182,26 @@ func Close() {
 	}
 }
 
-// writeLine writes one complete JSON line to the configured sink. A single
-// Write call per line keeps lines intact under concurrent tool calls.
+// writeLine enqueues one complete JSON line. The background writer performs
+// the actual syscall, so tool calls never block on disk I/O. If the queue is
+// full (pathological burst), fall back to a synchronous write rather than
+// dropping the audit record. Holding mu across the non-blocking send makes
+// it mutually exclusive with Close's close(queue).
 func writeLine(line []byte) {
 	mu.Lock()
-	defer mu.Unlock()
-	if out != nil {
-		if _, err := out.Write(line); err == nil {
-			return
-		}
-		// Fall through to stderr on write failure; never drop the record.
+	q := queue
+	if q == nil {
+		mu.Unlock()
+		writeLineSync(line)
+		return
 	}
-	_, _ = os.Stderr.Write(line)
+	select {
+	case q <- line:
+		mu.Unlock()
+	default:
+		mu.Unlock()
+		writeLineSync(line)
+	}
 }
 
 type callKey struct{}

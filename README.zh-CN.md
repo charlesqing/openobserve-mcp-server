@@ -41,7 +41,7 @@ cp ../.env.example ../.env
 OO_CONFIG_FILE=../.env ./dist/openobserve-mcp-server
 ```
 
-**预编译二进制发布在 [Releases 页面](https://github.com/charlesqing/openobserve-mcp-server/releases/latest)**，覆盖 Linux（amd64/arm64）与 Windows（amd64）——下载后 `chmod +x` 即可运行；每个压缩包内含 `.env.example` 与 systemd unit 示例。Linux 二进制也随仓库提交在 [`go/dist/linux-amd64/`](go/dist/linux-amd64/) 和 [`go/dist/linux-arm64/`](go/dist/linux-arm64/)，方便直接取用。
+**预编译二进制发布在 [Releases 页面](https://github.com/charlesqing/openobserve-mcp-server/releases/latest)**，覆盖 Linux（amd64/arm64）、macOS（amd64/arm64，Intel 与 Apple Silicon）与 Windows（amd64）——下载后 `chmod +x` 即可运行；每个压缩包内含 `.env.example` 与 systemd unit 示例。Linux 二进制也随仓库提交在 [`go/dist/linux-amd64/`](go/dist/linux-amd64/) 和 [`go/dist/linux-arm64/`](go/dist/linux-arm64/)，方便直接取用。
 
 ## 部署
 

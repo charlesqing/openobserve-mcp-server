@@ -23,7 +23,7 @@ import (
 // overflow-safe multiplication reject nonsensical out-of-range values.
 func normalizeTimestamp(value int64, fieldName string) (int64, error) {
 	if value <= 0 {
-		return 0, fmt.Errorf("%s must be a positive Unix timestamp.", fieldName)
+		return 0, client.NewUserError(fmt.Sprintf("%s must be a positive Unix timestamp.", fieldName))
 	}
 	digits := len(strconv.FormatInt(value, 10))
 	var micros int64
@@ -37,12 +37,12 @@ func normalizeTimestamp(value int64, fieldName string) (int64, error) {
 	case digits <= 19: // nanoseconds
 		micros = value / 1_000
 	default:
-		return 0, fmt.Errorf("%s must be a Unix timestamp in seconds, milliseconds, microseconds, or nanoseconds.", fieldName)
+		return 0, client.NewUserError(fmt.Sprintf("%s must be a Unix timestamp in seconds, milliseconds, microseconds, or nanoseconds.", fieldName))
 	}
 	// Plausibility check: reject values that normalize outside a sane epoch.
 	// Use math.MaxInt64 as the sentinel for overflow from safeMul.
 	if micros == math.MaxInt64 || micros < 0 || micros > 10_000_000_000_000_000 {
-		return 0, fmt.Errorf("%s is outside the supported Unix timestamp range.", fieldName)
+		return 0, client.NewUserError(fmt.Sprintf("%s is outside the supported Unix timestamp range.", fieldName))
 	}
 	return micros, nil
 }
@@ -65,7 +65,7 @@ func normalizeTimeRange(start, end int64) (int64, int64, error) {
 		return 0, 0, err
 	}
 	if s > e {
-		return 0, 0, fmt.Errorf("start_time must be less than or equal to end_time after normalization to microseconds.")
+		return 0, 0, client.NewUserError("start_time must be less than or equal to end_time after normalization to microseconds.")
 	}
 	return s, e, nil
 }
@@ -121,7 +121,7 @@ func resolveTargetOrgs(ctx context.Context, c *client.Client, orgIDs string, all
 			return nil, err
 		}
 		if len(ids) > maxAggregateOrgs {
-			return nil, fmt.Errorf("%d organizations found; aggregate calls are capped at %d per request. Use org_ids to target a subset.", len(ids), maxAggregateOrgs)
+			return nil, client.NewUserError(fmt.Sprintf("%d organizations found; aggregate calls are capped at %d per request. Use org_ids to target a subset.", len(ids), maxAggregateOrgs))
 		}
 		audit.SetResolvedOrgs(ctx, ids)
 		return ids, nil
@@ -135,7 +135,7 @@ func resolveTargetOrgs(ctx context.Context, c *client.Client, orgIDs string, all
 		ids = []string{org}
 	}
 	if len(ids) > maxAggregateOrgs {
-		return nil, fmt.Errorf("%d org_ids requested; aggregate calls are capped at %d per request.", len(ids), maxAggregateOrgs)
+		return nil, client.NewUserError(fmt.Sprintf("%d org_ids requested; aggregate calls are capped at %d per request.", len(ids), maxAggregateOrgs))
 	}
 	audit.SetResolvedOrgs(ctx, ids)
 	return ids, nil

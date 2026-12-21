@@ -44,9 +44,12 @@ func (c *Client) ListStreams(ctx context.Context, org, streamType, keyword, sort
 	if err != nil {
 		return nil, err
 	}
-	return c.RequestJSON(ctx, "GET", path, q(map[string]any{
-		"type": streamType, "keyword": keyword, "offset": offset, "limit": limit, "sort": sort,
-	}), nil)
+	key := "streams|" + path + "|" + streamType + "|" + keyword + "|" + sort + "|" + strconv.Itoa(offset) + "|" + strconv.Itoa(limit)
+	return c.cachedMeta(ctx, key, func() (any, error) {
+		return c.RequestJSON(ctx, "GET", path, q(map[string]any{
+			"type": streamType, "keyword": keyword, "offset": offset, "limit": limit, "sort": sort,
+		}), nil)
+	})
 }
 
 func (c *Client) GetStreamSchema(ctx context.Context, org, streamName string) (any, error) {
@@ -54,7 +57,9 @@ func (c *Client) GetStreamSchema(ctx context.Context, org, streamName string) (a
 	if err != nil {
 		return nil, err
 	}
-	return c.RequestJSON(ctx, "GET", path, nil, nil)
+	return c.cachedMeta(ctx, "schema|"+path, func() (any, error) {
+		return c.RequestJSON(ctx, "GET", path, nil, nil)
+	})
 }
 
 func (c *Client) SearchSQL(ctx context.Context, org, sql string, start, end int64, offset, limit int, useCache bool, timeout *int) (any, error) {

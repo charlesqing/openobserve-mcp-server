@@ -188,3 +188,79 @@ func TestPublicErrorText(t *testing.T) {
 		t.Errorf("bad public error text: %s", text)
 	}
 }
+
+func TestMultiOrgErrorCachedAndReadable(t *testing.T) {
+	cfg := testConfig()
+	cfg.OrgID = ""
+	c := New(cfg)
+	calls := 0
+	c.http.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		calls++
+		return jsonResponse(http.StatusOK, `{"data":[{"identifier":"abg"},{"identifier":"ad"}]}`), nil
+	})
+	for i := 0; i < 3; i++ {
+		_, err := c.ResolveOrgID(context.Background())
+		if err == nil {
+			t.Fatal("expected multi-org error")
+		}
+		if !strings.Contains(err.Error(), "Available identifiers: abg, ad") {
+			t.Errorf("error lost user-facing detail: %q", err.Error())
+		}
+		if !strings.Contains(SafeToolErrorText(err), "Set OO_ORG_ID") {
+			t.Errorf("SafeToolErrorText degraded user error: %q", SafeToolErrorText(err))
+		}
+	}
+	if calls != 1 {
+		t.Errorf("multi-org outcome should be fetched once, got %d calls", calls)
+	}
+}
+
+func TestResolveOrgIDConcurrentSingleflight(t *testing.T) {
+	cfg := testConfig()
+	cfg.OrgID = ""
+	c := New(cfg)
+	calls := 0
+	release := make(chan struct{})
+	c.http.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		calls++
+		<-release
+		return jsonResponse(http.StatusOK, `{"data":[{"identifier":"solo"}]}`), nil
+	})
+	const n = 16
+	results := make(chan string, n)
+	for i := 0; i < n; i++ {
+		go func() {
+			id, _ := c.ResolveOrgID(context.Background())
+			results <- id
+		}()
+	}
+	// Give all goroutines time to converge on the in-flight call.
+	time.Sleep(20 * time.Millisecond)
+	close(release)
+	for i := 0; i < n; i++ {
+		if got := <-results; got != "solo" {
+			t.Errorf("got org %q", got)
+		}
+	}
+	if calls != 1 {
+		t.Errorf("singleflight expected 1 upstream call, got %d", calls)
+	}
+}
+
+func TestListOrganizationsWithRawTTLCache(t *testing.T) {
+	c := New(testConfig())
+	calls := 0
+	c.http.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		calls++
+		return jsonResponse(http.StatusOK, `{"data":[{"identifier":"default"}]}`), nil
+	})
+	for i := 0; i < 3; i++ {
+		orgs, _, err := c.ListOrganizationsWithRaw(context.Background())
+		if err != nil || len(orgs) != 1 || orgs[0] != "default" {
+			t.Fatalf("call %d: orgs=%v err=%v", i, orgs, err)
+		}
+	}
+	if calls != 1 {
+		t.Errorf("TTL cache expected 1 upstream call, got %d", calls)
+	}
+}

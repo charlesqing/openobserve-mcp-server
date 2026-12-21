@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"github.com/charlesqing/openobserve-mcp-server/internal/client"
 )
 
 type M = map[string]any
@@ -69,7 +71,7 @@ func normalizeOutputFormat(v string) (string, error) {
 	if s == "records" || s == "columns" {
 		return s, nil
 	}
-	return "", fmt.Errorf("output_format must be either 'records' or 'columns'.")
+	return "", client.NewUserError("output_format must be either 'records' or 'columns'")
 }
 
 func normalizeRecordProfile(v string) (string, error) {
@@ -77,7 +79,7 @@ func normalizeRecordProfile(v string) (string, error) {
 	if s == "generic" || s == "kubernetes_compact" {
 		return s, nil
 	}
-	return "", fmt.Errorf("record_profile must be either 'generic' or 'kubernetes_compact'.")
+	return "", client.NewUserError("record_profile must be either 'generic' or 'kubernetes_compact'")
 }
 
 var noisyFields = map[string]bool{"_p": true}
@@ -98,46 +100,25 @@ func hasPrefixAny(s string, prefixes []string) bool {
 	return false
 }
 
-func summarizeLogRecord(hit M) M {
-	out := M{}
+// shapeRecord applies the record profile and noise filtering, preserving the
+// original two-step semantics in one pass. The common generic profile with
+// ≤8 fields (or no _timestamp) returns the original map untouched — zero
+// allocation. This replaces applyProfile(summarizeSearchRecord(...)) which
+// copied every record twice on large payloads.
+func shapeRecord(hit M, profile string) M {
+	_, hasTS := hit["_timestamp"]
+	compact := hasTS && len(hit) > 8
+	sparse := profile != "generic"
+
+	if !compact && !sparse {
+		return hit // zero-copy fast path (generic, small records)
+	}
+	out := make(M, len(hit))
 	for k, v := range hit {
-		if v == nil {
+		if compact && (v == nil || noisyFields[k] || hasPrefixAny(k, noisyPrefixes)) {
 			continue
-		}
-		if noisyFields[k] || hasPrefixAny(k, noisyPrefixes) {
-			continue
-		}
-		out[k] = v
-	}
-	return out
-}
-
-func summarizeSearchRecord(hit M) M {
-	// Python preserves explicit projections / aggregation rows (<=8 fields or no _timestamp).
-	if _, ok := hit["_timestamp"]; !ok {
-		return copyMap(hit)
-	}
-	if len(hit) <= 8 {
-		return copyMap(hit)
-	}
-	return summarizeLogRecord(hit)
-}
-
-func copyMap(m M) M {
-	out := make(M, len(m))
-	for k, v := range m {
-		out[k] = v
-	}
-	return out
-}
-
-func applyProfile(record M, profile string) M {
-	if profile == "generic" {
-		return record
-	}
-	out := M{}
-	for k, v := range record {
-		if kubeDropFields[k] || hasPrefixAny(k, kubeDropPrefixes) {
+		} // summarizeLogRecord only ran for compact records
+		if sparse && (kubeDropFields[k] || hasPrefixAny(k, kubeDropPrefixes)) {
 			continue
 		}
 		out[k] = v
@@ -256,7 +237,7 @@ func BuildSearch(org string, raw any, format, profile string, includeRaw bool) (
 	records := []M{}
 	for _, h := range hits {
 		if hm := asMap(h); hm != nil {
-			records = append(records, applyProfile(summarizeSearchRecord(hm), normProfile))
+			records = append(records, shapeRecord(hm, normProfile))
 		}
 	}
 	result := M{
@@ -282,7 +263,7 @@ func BuildSearchAround(org, streamName string, size int, raw any, format, profil
 	records := []M{}
 	for _, h := range hits {
 		if hm := asMap(h); hm != nil {
-			records = append(records, applyProfile(summarizeSearchRecord(hm), normProfile))
+			records = append(records, shapeRecord(hm, normProfile))
 		}
 	}
 	result := M{
@@ -421,7 +402,7 @@ func BuildSearchLogsAggregate(orgIDs []string, results []OrgResult, errs ErrorMa
 		records := []M{}
 		for _, h := range hits {
 			if hm := asMap(h); hm != nil {
-				rec := applyProfile(summarizeSearchRecord(hm), normProfile)
+				rec := shapeRecord(hm, normProfile)
 				rec["org_id"] = r.OrgID
 				records = append(records, rec)
 			}

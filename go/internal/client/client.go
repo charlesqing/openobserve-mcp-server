@@ -36,15 +36,85 @@ type APIError struct {
 
 func (e *APIError) Error() string { return e.Message }
 
+// orgResolution is the cached outcome of organization inference. Only
+// deterministic outcomes are cached: a single org (success) or multiple orgs
+// (a stable configuration error). Transient transport failures are never
+// cached so the next call can recover.
+type orgResolution struct {
+	id        string
+	err       error
+	cacheable bool
+}
+
+// orgCall is the in-flight singleflight slot. Concurrent callers wait on done
+// instead of each firing their own /api/organizations request.
+type orgCall struct {
+	done chan struct{}
+	res  orgResolution
+}
+
+type orgListCall struct {
+	done chan struct{}
+	orgs []string
+	raw  any
+	err  error
+}
+
+// UserError is a safe-to-display error caused by user input or configuration
+// (as opposed to internal failures or raw upstream responses). Its message is
+// passed through to MCP clients verbatim; never embed secrets or stack traces.
+type UserError struct{ msg string }
+
+func (e *UserError) Error() string { return e.msg }
+
+func NewUserError(msg string) error { return &UserError{msg: sanitizeDetail(msg)} }
+
 // Client is safe for concurrent use; it reuses a single http.Client with a
-// pooled transport and caches the resolved org id.
+// pooled transport and caches deterministic org-resolution outcomes.
 type Client struct {
 	cfg         *config.Config
 	http        *http.Client
 	orgMu       sync.Mutex
-	orgID       string
-	orgResolved bool // only set on success; failures are retried on the next call
+	orgResolved *orgResolution // cached deterministic result
+	orgCall     *orgCall       // in-flight resolution, shared by concurrent callers
+	orgList     *orgListCache  // TTL cache for live organization list
+	orgListCall *orgListCall   // in-flight list fetch, shared by concurrent callers
+	metaMu      sync.Mutex
+	metaCache   map[string]metaEntry // key → cached metadata response
 	hasOrgCfg   bool
+}
+
+// metaEntry is one cached metadata response (streams / schema).
+type metaEntry struct {
+	value any
+	until time.Time
+}
+
+// metaTTL bounds metadata freshness. Stream lists and schemas change rarely;
+// 30s removes the upstream round trip from repeated exploration calls.
+const metaTTL = 30 * time.Second
+
+// cachedMeta returns a cached metadata value, or fetches and stores it.
+// The key must encode every parameter that affects the response.
+func (c *Client) cachedMeta(ctx context.Context, key string, fetch func() (any, error)) (any, error) {
+	c.metaMu.Lock()
+	if e, ok := c.metaCache[key]; ok && time.Now().Before(e.until) {
+		c.metaMu.Unlock()
+		return e.value, nil
+	}
+	c.metaMu.Unlock()
+
+	value, err := fetch()
+	if err != nil {
+		return nil, err
+	}
+	c.metaMu.Lock()
+	if c.metaCache == nil {
+		c.metaCache = map[string]metaEntry{}
+	}
+	c.metaCache[key] = metaEntry{value: value, until: time.Now().Add(metaTTL)}
+	c.metaMu.Unlock()
+	return value, nil
 }
 
 // New builds a pooled HTTP client. Connections are reused across tool calls.
@@ -122,16 +192,16 @@ func (c *Client) RequestJSON(ctx context.Context, method, path string, query []q
 	if len(raw) > maxResponseBytes {
 		return nil, &APIError{StatusCode: resp.StatusCode, Message: "OpenObserve API response exceeded the 32 MiB size limit"}
 	}
-	text := string(raw)
-
 	if resp.StatusCode >= 400 {
 		return nil, &APIError{
 			StatusCode: resp.StatusCode,
-			Message:    c.formatHTTPError(resp.StatusCode, text, path),
-			RawBody:    text,
+			Message:    c.formatHTTPError(resp.StatusCode, string(raw), path),
+			RawBody:    string(raw),
 		}
 	}
-	if strings.TrimSpace(text) == "" {
+	// Big payloads (up to 32 MiB) must not be copied into a string just to
+	// check emptiness: bytes.TrimSpace works on the slice without allocating.
+	if len(bytes.TrimSpace(raw)) == 0 {
 		return nil, nil
 	}
 	var out any
@@ -200,37 +270,64 @@ func (c *Client) authHeader() string {
 }
 
 // ResolveOrgID lazily resolves the org id, mirroring the Python single-org
-// inference. Only successes are cached: a transient backend failure is retried
-// on the next call instead of poisoning the client for its whole lifetime.
+// inference. Deterministic outcomes (single org, or multiple orgs) are cached
+// so a multi-org production setup does not re-fetch /api/organizations on
+// every tool call. Transient transport failures are always retried.
+//
+// Concurrency: the network request happens WITHOUT holding orgMu. A single
+// in-flight call is shared by all concurrent callers (singleflight), so a
+// burst of tool calls triggers exactly one upstream request.
 func (c *Client) ResolveOrgID(ctx context.Context) (string, error) {
-	c.orgMu.Lock()
-	defer c.orgMu.Unlock()
-	if c.orgResolved {
-		return c.orgID, nil
-	}
 	if c.hasOrgCfg {
-		c.orgID = c.cfg.OrgID
-		c.orgResolved = true
-		return c.orgID, nil
+		return c.cfg.OrgID, nil
 	}
+
+	c.orgMu.Lock()
+	if c.orgResolved != nil {
+		res := *c.orgResolved
+		c.orgMu.Unlock()
+		return res.id, res.err
+	}
+	if call := c.orgCall; call != nil {
+		c.orgMu.Unlock()
+		select {
+		case <-call.done:
+			return call.res.id, call.res.err
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+	}
+	call := &orgCall{done: make(chan struct{})}
+	c.orgCall = call
+	c.orgMu.Unlock()
+
+	// Network I/O outside the lock — this is the 44ms serialisation hotspot.
 	payload, err := c.RequestJSON(ctx, "GET", "/api/organizations", nil, nil)
+	res := orgResolution{}
 	if err != nil {
-		return "", err
+		res.err = err // transient: not cached, next call retries
+	} else if orgs, perr := parseOrganizations(payload); perr != nil {
+		res.err = perr // malformed payload: not cached
+	} else if len(orgs) == 1 {
+		res.id, res.cacheable = orgs[0], true
+	} else if len(orgs) == 0 {
+		res.err = NewUserError("could not determine organization identifier from organizations API")
+		res.cacheable = true
+	} else {
+		sort.Strings(orgs)
+		res.err = NewUserError("Multiple organizations are available for this user. Set OO_ORG_ID explicitly. Available identifiers: " + strings.Join(orgs, ", "))
+		res.cacheable = true
 	}
-	orgs, err := parseOrganizations(payload)
-	if err != nil {
-		return "", err
+
+	c.orgMu.Lock()
+	if res.cacheable {
+		c.orgResolved = &res
 	}
-	if len(orgs) == 1 {
-		c.orgID = orgs[0]
-		c.orgResolved = true
-		return c.orgID, nil
-	}
-	if len(orgs) == 0 {
-		return "", fmt.Errorf("could not determine organization identifier from organizations API")
-	}
-	sort.Strings(orgs)
-	return "", fmt.Errorf("multiple organizations available (%s); set OO_ORG_ID explicitly", strings.Join(orgs, ", "))
+	call.res = res
+	c.orgCall = nil
+	close(call.done)
+	c.orgMu.Unlock()
+	return res.id, res.err
 }
 
 // ListOrganizations returns the live set of org identifiers.
@@ -239,18 +336,55 @@ func (c *Client) ListOrganizations(ctx context.Context) ([]string, error) {
 	return orgs, err
 }
 
+// orgListTTL bounds how long a live organization list is reused. Organization
+// membership changes rarely; a 30s cache removes the 44ms upstream round trip
+// from repeated list_organizations calls without going stale in practice.
+const orgListTTL = 30 * time.Second
+
+type orgListCache struct {
+	orgs  []string
+	raw   any
+	until time.Time
+}
+
 // ListOrganizationsWithRaw returns both the parsed org identifiers and the
-// raw API payload (the include_raw option of list_organizations).
+// raw API payload (the include_raw option of list_organizations). Results are
+// cached for orgListTTL; concurrent misses share one upstream request.
 func (c *Client) ListOrganizationsWithRaw(ctx context.Context) ([]string, any, error) {
+	c.orgMu.Lock()
+	if c.orgList != nil && time.Now().Before(c.orgList.until) {
+		cached := *c.orgList
+		c.orgMu.Unlock()
+		return cached.orgs, cached.raw, nil
+	}
+	if call := c.orgListCall; call != nil {
+		c.orgMu.Unlock()
+		select {
+		case <-call.done:
+			return call.orgs, call.raw, call.err
+		case <-ctx.Done():
+			return nil, nil, ctx.Err()
+		}
+	}
+	call := &orgListCall{done: make(chan struct{})}
+	c.orgListCall = call
+	c.orgMu.Unlock()
+
 	payload, err := c.RequestJSON(ctx, "GET", "/api/organizations", nil, nil)
-	if err != nil {
-		return nil, nil, err
+	var orgs []string
+	if err == nil {
+		orgs, err = parseOrganizations(payload)
 	}
-	orgs, err := parseOrganizations(payload)
-	if err != nil {
-		return nil, payload, err
+
+	c.orgMu.Lock()
+	if err == nil {
+		c.orgList = &orgListCache{orgs: orgs, raw: payload, until: time.Now().Add(orgListTTL)}
 	}
-	return orgs, payload, nil
+	call.orgs, call.raw, call.err = orgs, payload, err
+	c.orgListCall = nil
+	close(call.done)
+	c.orgMu.Unlock()
+	return orgs, payload, err
 }
 
 func parseOrganizations(payload any) ([]string, error) {
@@ -360,6 +494,9 @@ func PublicErrorText(err error) string {
 	if ae, ok := err.(*APIError); ok {
 		return "APIError: " + safeAPIMessage(ae)
 	}
+	if ue, ok := err.(*UserError); ok {
+		return ue.msg
+	}
 	return fmt.Sprintf("%T", err)
 }
 
@@ -373,6 +510,9 @@ func SafeToolErrorText(err error) string {
 	}
 	if ae, ok := err.(*APIError); ok {
 		return safeAPIMessage(ae)
+	}
+	if ue, ok := err.(*UserError); ok {
+		return ue.msg
 	}
 	return fmt.Sprintf("%T", err)
 }

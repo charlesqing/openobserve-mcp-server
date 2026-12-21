@@ -46,6 +46,8 @@ jobs:
           }
           build_and_pack linux amd64 "" tar
           build_and_pack linux arm64 "" tar
+          build_and_pack darwin amd64 "" tar
+          build_and_pack darwin arm64 "" tar
           build_and_pack windows amd64 .exe zip
         shell: bash
 

@@ -134,10 +134,13 @@ func runHTTP(args []string) {
 	}
 
 	// Handler chain (outermost first): access log → request metadata →
-	// metrics → mux. Request metadata injects the correlation id and audit
-	// Info into the context so audit records can be tied
-	// back to the HTTP request that triggered them.
-	var rootHandler http.Handler = mux
+	// metrics → gzip → mux. Request metadata injects the correlation id and
+	// audit Info into the context so audit records can be tied back to the
+	// HTTP request that triggered them. gzip only wraps the MCP tool path:
+	// health probes and metrics stay uncompressed for probe compatibility.
+	var rootHandler http.Handler = gzipMiddleware(func(r *http.Request) bool {
+		return r.URL.Path == *path
+	}, mux)
 	if metricsEnabled {
 		inner := rootHandler
 		rootHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
