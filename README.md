@@ -18,6 +18,7 @@ A read-only [Model Context Protocol](https://modelcontextprotocol.io/) server fo
 - Secure by default: fail-closed auth on HTTP tool endpoints, constant-time token comparison, response body size caps, sanitized errors.
 - **End-to-end cancellation**: client disconnects/cancels propagate all the way down to the underlying OpenObserve HTTP calls, aborting in-flight requests.
 - **Startup probe**: a best-effort check of backend reachability and credentials at startup (stderr only) — warns on failure, never blocks.
+- **Fast under load**: singleflight + cached org resolution, 30s TTL caches on exploration tools, on-demand gzip for `/mcp` responses, and asynchronous audit writes — no serialized metadata lookups or blocking I/O.
 
 ## Quick start
 

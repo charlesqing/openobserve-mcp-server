@@ -57,7 +57,7 @@ go/
 
 1. Add a `CHANGELOG.md` entry. The version is injected at build time via `-ldflags "-X github.com/charlesqing/openobserve-mcp-server/internal/version.Version=vX.Y.Z"` (the release workflow does this from the tag name).
 2. Tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
-3. The release workflow cross-compiles Windows/Linux binaries and attaches them to the GitHub Release.
+3. The release workflow cross-compiles Linux (amd64/arm64), macOS (amd64/arm64) and Windows (amd64) binaries and attaches them to the GitHub Release.
 
 ## Security
 

@@ -18,6 +18,7 @@
 - 默认安全：HTTP 工具端点 fail-closed 鉴权、常量时间 token 比较、响应体大小上限、错误脱敏。
 - **上下文贯通**：客户端断开/取消会一路传播到底层 OpenObserve HTTP 调用并中止请求。
 - **启动自检**：启动时 best-effort 探测后端可达性与凭据（仅写 stderr）——失败只告警，绝不阻断。
+- **高并发下依然快**：组织解析用 singleflight 合并并缓存结果、探索类工具 30s TTL 缓存、`/mcp` 响应按需 gzip 压缩、审计异步落盘——避免串行元数据查询与阻塞 I/O。
 
 ## 快速开始
 
@@ -176,7 +177,7 @@ curl -s http://127.0.0.1:8080/healthz  # {"status":"ok"}
 - 未设 token 时：非回环绑定**拒绝启动**（fail-closed）；回环绑定只接受直接本机连接，带转发头的反代请求返回 403。
 - TLS 在 nginx/Caddy 终结，反代到 `127.0.0.1:8080`。后端与 OpenObserve 之间的 TLS 校验由 `OO_VERIFY_SSL` 控制（默认开启，仅可信内网才考虑关闭）。
 - `/healthz` 默认公开供探针使用；设 `OO_HTTP_HEALTH_AUTH=true` 可一并保护（此时探针需带 Bearer token）。
-- 优雅关闭：SIGTERM 给进行中的工具调用 / SSE 流 30 秒收尾时间——在 systemd 下天然适配。
+- 优雅关闭：SIGTERM 给进行中的工具调用 30 秒收尾时间——在 systemd 下天然适配。
 
 nginx 示例（注意关闭缓冲，保证 SSE / Streamable HTTP 流式返回）：
 

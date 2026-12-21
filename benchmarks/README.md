@@ -33,6 +33,8 @@ uv run --with mcp python benchmarks/bench_mcp.py \
 
 同时测得：`initialize` 39ms → 6ms，`tools/list` 78ms → 18ms，冷启动 `list_organizations` 413ms → 53ms。两侧后端完全相同——全部差距来自 MCP 代理层。
 
+> 表中的 `v0.2.6` 是测量当时的版本，属历史实测记录；当前版本请见仓库根目录 README 与 Releases 页面。
+
 ## 说明
 
 - 此处延迟包含 Python 基准客户端自身的 HTTP 处理开销，会同等轻微抬高所有端点的数值；相对比较依然有效。

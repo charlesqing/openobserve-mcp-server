@@ -38,7 +38,7 @@ git push origin v0.1.1
 | 步骤 | 内容 |
 |---|---|
 | 1. Run tests | `go/go.sum` 依赖下跑 `go test ./...`，**失败则整个发布中止** |
-| 2. Cross-compile | `CGO_ENABLED=0` + `-trimpath -ldflags "-s -w -X ...version.Version=<tag>"`，产出 3 个包 |
+| 2. Cross-compile | `CGO_ENABLED=0` + `-trimpath -ldflags "-s -w -X ...version.Version=<tag>"`，产出 5 个包 |
 | 3. Create Release | `softprops/action-gh-release@v2`，自动生成 Release Notes，上传产物 |
 
 产出的 5 个产物（版本号取 tag，去掉 `v` 前缀）：
@@ -56,7 +56,7 @@ git push origin v0.1.1
 1. 打开 https://github.com/charlesqing/openobserve-mcp-server/actions 看 Release 工作流是否全绿。
 2. 打开 Releases 页面确认：
    - Release 挂在对应 tag 上，Notes 已自动生成；
-   - 3 个产物文件齐全、大小正常（几百 KB ~ 几 MB 量级）。
+   - 5 个产物文件齐全、大小正常（几百 KB ~ 几 MB 量级）。
 3. 下载一个产物抽查，跑 `./openobserve-mcp-server --version` 确认版本号等于 tag。
 
 ## 五、出问题怎么办
@@ -78,5 +78,5 @@ cd go && go test ./...          # 1. 测试
 # 2. 更新 CHANGELOG.md 并提交推送
 git tag -a vX.Y.Z -m "Release vX.Y.Z"   # 3. 打 tag
 git push origin vX.Y.Z          # 4. 推 tag = 触发自动发布
-# 5. 去 Actions / Releases 页面验证 3 个产物
+# 5. 去 Actions / Releases 页面验证 5 个产物
 ```

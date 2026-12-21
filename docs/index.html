@@ -246,7 +246,7 @@ chmod +x openobserve-mcp-server && ./openobserve-mcp-server --version
 <span class="c"># an example systemd unit; .env is picked up automatically when edited</span>
 cp .env.example .env
 <span class="c"># Edit .env, then serve MCP over HTTP on port 18080</span>
-./openobserve-mcp-server http --listen <span class="s">:18080</span></pre>
+./openobserve-mcp-server http --host <span class="s">127.0.0.1</span> --port <span class="s">18080</span></pre>
     </div>
     <p class="section-sub" style="margin:10px 0 0;font-size:13px">Newer versions are published automatically on the <a href="https://github.com/charlesqing/openobserve-mcp-server/releases">releases page</a> — just swap the version in the URL.</p>
 
@@ -264,7 +264,7 @@ go build -trimpath \
 cp ../.env.example ../.env
 
 <span class="c"># Serve MCP over HTTP on port 18080</span>
-OO_CONFIG_FILE=../.env ./dist/openobserve-mcp-server http --listen <span class="s">:18080</span></pre>
+OO_CONFIG_FILE=../.env ./dist/openobserve-mcp-server http --host <span class="s">127.0.0.1</span> --port <span class="s">18080</span></pre>
     </div>
   </div>
 </section>
