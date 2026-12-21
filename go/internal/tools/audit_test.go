@@ -90,6 +90,10 @@ func TestAuditRecordsResolvedOrgs(t *testing.T) {
 	}
 	call2.End("ok", "")
 
+	// End() enqueues to the async writer; Close() drains the queue so the
+	// records are on disk before the assertion reads them.
+	audit.Close()
+
 	recs := readAuditLines(t, path)
 	if len(recs) != 2 {
 		t.Fatalf("expected 2 audit records, got %d", len(recs))
@@ -151,6 +155,9 @@ func TestRegistryCallKeepsCallerContext(t *testing.T) {
 	if _, err := registry.Call(ctx, "no_such_tool", nil); err == nil {
 		t.Fatal("unknown tool must fail")
 	}
+
+	// Drain the async writer before reading the sink.
+	audit.Close()
 
 	recs := readAuditLines(t, path)
 	if len(recs) != 1 {

@@ -76,6 +76,10 @@ func TestBeginEndWritesAuditLine(t *testing.T) {
 	call.End("ok", "")
 	call.End("error", "duplicate End must be ignored")
 
+	// End() enqueues to the async writer; Close() drains the queue before the
+	// file is read, so the assertion is deterministic regardless of scheduling.
+	Close()
+
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("read audit file: %v", err)

@@ -15,7 +15,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/) and the proje
 - Organization resolution no longer holds a global mutex across the upstream HTTP request. Concurrent tool calls now share one in-flight resolution (singleflight) and cache deterministic outcomes, removing the ~44ms fixed overhead and 32-concurrency serialization observed in production.
 - User-facing validation errors (multiple organizations, invalid `output_format`/`record_profile`, timestamp errors, aggregate caps) now display readable messages instead of the Go type name `*errors.errorString`.
 - `list_organizations`, `list_streams` and `get_stream_schema` use a 30s TTL cache; repeated exploration calls no longer hit the upstream API every time.
-- Audit writes are now asynchronous (bounded queue, drains on shutdown), so tool calls no longer block on disk I/O.
+- Audit writes are now asynchronous (bounded queue, drains on shutdown), so tool calls no longer block on disk I/O. The writer captures its channel at startup, so graceful shutdown cannot deadlock when the global queue reference is cleared.
 - Large search results avoid two redundant full copies: the response body is no longer converted to a string just for an emptiness check, and record shaping is a single pass with a zero-copy fast path.
 - Aggregate tools no longer mutate the raw upstream payload when injecting `org_id`; `include_raw` now returns the untouched original.
 - Docs: sync English/Chinese READMEs, remove a stale SSE reference, replace the nonexistent `--listen` flag with `--host`/`--port`, and correct the release artifact count (3 → 5).

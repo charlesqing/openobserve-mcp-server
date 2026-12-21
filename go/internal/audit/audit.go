@@ -140,11 +140,15 @@ func startWriter() {
 	if queue != nil {
 		return
 	}
-	queue = make(chan []byte, auditQueueSize)
+	q := make(chan []byte, auditQueueSize)
+	queue = q
 	queueWG.Add(1)
 	go func() {
 		defer queueWG.Done()
-		for line := range queue {
+		// Range over the captured channel, not the global. Close() sets the
+		// global queue to nil before closing q; ranging over the global would
+		// then block forever on a nil channel, deadlocking queueWG.Wait().
+		for line := range q {
 			writeLineSync(line)
 		}
 	}()
