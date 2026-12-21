@@ -121,3 +121,31 @@ func TestShapeRecordKubernetesProfile(t *testing.T) {
 		t.Error("message should be preserved")
 	}
 }
+
+func TestAggregateDoesNotMutateRaw(t *testing.T) {
+	// shapeRecord's zero-copy fast path returns the original map. The aggregate
+	// builder writes org_id onto each shaped record; that write must NOT leak
+	// into the raw payload (includeRaw) which points at the same source maps.
+	raw := M{"hits": []any{
+		M{"_timestamp": int64(1), "message": "hello"},
+	}}
+	results := []OrgResult{{OrgID: "org-a", Raw: raw}}
+	out, err := BuildSearchLogsAggregate([]string{"org-a"}, results, ErrorMap{}, "records", "generic", true)
+	if err != nil {
+		t.Fatalf("BuildSearchLogsAggregate: %v", err)
+	}
+	records := out["records"].([]M)
+	if len(records) != 1 {
+		t.Fatalf("records len = %d", len(records))
+	}
+	if records[0]["org_id"] != "org-a" {
+		t.Errorf("record missing org_id: %#v", records[0])
+	}
+	// The raw payload returned to the client must be free of the
+	// aggregate-injected org_id.
+	byOrg := out["by_org"].([]M)
+	hit := byOrg[0]["raw"].(M)["hits"].([]any)[0].(M)
+	if _, polluted := hit["org_id"]; polluted {
+		t.Errorf("raw payload was mutated: org_id leaked into source hit: %#v", hit)
+	}
+}

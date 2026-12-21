@@ -126,6 +126,22 @@ func shapeRecord(hit M, profile string) M {
 	return out
 }
 
+// shapeRecordOwned guarantees the returned map is an owned copy even on the
+// zero-copy path. Callers that mutate the shaped record (e.g. injecting
+// org_id) must use this variant: shapeRecord's fast path returns the original
+// map from raw, so writing to it would leak into a retained raw payload.
+func shapeRecordOwned(hit M, profile string) M {
+	_, hasTS := hit["_timestamp"]
+	if !hasTS || len(hit) <= 8 {
+		out := make(M, len(hit))
+		for k, v := range hit {
+			out[k] = v
+		}
+		return shapeRecord(out, profile)
+	}
+	return shapeRecord(hit, profile)
+}
+
 func attachPayload(result M, records []M, format string) {
 	if format == "records" {
 		result["records"] = records
@@ -402,7 +418,7 @@ func BuildSearchLogsAggregate(orgIDs []string, results []OrgResult, errs ErrorMa
 		records := []M{}
 		for _, h := range hits {
 			if hm := asMap(h); hm != nil {
-				rec := shapeRecord(hm, normProfile)
+				rec := shapeRecordOwned(hm, normProfile)
 				rec["org_id"] = r.OrgID
 				records = append(records, rec)
 			}
