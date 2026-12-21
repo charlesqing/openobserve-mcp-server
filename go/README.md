@@ -8,7 +8,7 @@ Python 版的 Go 重写，使用官方 [MCP Go SDK](https://github.com/modelcont
 ```bash
 cd go
 go build -trimpath \
-  -ldflags "-X github.com/charlesqing/openobserve-mcp-server/internal/version.Version=v0.2.8" \
+  -ldflags "-X github.com/charlesqing/openobserve-mcp-server/internal/version.Version=v0.2.9" \
   -o dist/openobserve-mcp-server ./cmd/openobserve-mcp-server
 ```
 
@@ -19,7 +19,7 @@ go build -trimpath \
 交叉编译示例（Linux amd64 / arm64，产物为纯静态二进制，`dist/` 下也有预编译产物）：
 
 ```bash
-LDFLAGS="-X github.com/charlesqing/openobserve-mcp-server/internal/version.Version=v0.2.8"
+LDFLAGS="-X github.com/charlesqing/openobserve-mcp-server/internal/version.Version=v0.2.9"
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "$LDFLAGS" -o dist/linux-amd64/openobserve-mcp-server ./cmd/openobserve-mcp-server
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "$LDFLAGS" -o dist/linux-arm64/openobserve-mcp-server ./cmd/openobserve-mcp-server
 ```

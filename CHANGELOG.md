@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/) and the proje
 
 ## [Unreleased]
 
+## [0.2.9] — 2026-12-21
+
 ### Added
 - Release archives for macOS: `darwin-amd64` (Intel) and `darwin-arm64` (Apple Silicon) tar.gz, same payload as the Linux archives (binary + `.env.example` + systemd unit example).
 - gzip compression for `/mcp` responses when the client sends `Accept-Encoding: gzip` (SSE streams stay incremental).
@@ -15,6 +17,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/) and the proje
 - `list_organizations`, `list_streams` and `get_stream_schema` use a 30s TTL cache; repeated exploration calls no longer hit the upstream API every time.
 - Audit writes are now asynchronous (bounded queue, drains on shutdown), so tool calls no longer block on disk I/O.
 - Large search results avoid two redundant full copies: the response body is no longer converted to a string just for an emptiness check, and record shaping is a single pass with a zero-copy fast path.
+- Aggregate tools no longer mutate the raw upstream payload when injecting `org_id`; `include_raw` now returns the untouched original.
+- Docs: sync English/Chinese READMEs, remove a stale SSE reference, replace the nonexistent `--listen` flag with `--host`/`--port`, and correct the release artifact count (3 → 5).
 
 ## [0.2.8] — 2026-12-20
 
