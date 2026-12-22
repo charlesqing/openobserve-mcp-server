@@ -119,7 +119,7 @@ OO_CONFIG_FILE=../.env OO_ORG_ID=system OO_HTTP_AUTH_TOKEN=<token> \
 
 - `OO_BASE_URL`、`OO_ORG_ID`（可选）、`OO_AUTH_MODE`（basic/bearer）
 - `OO_USERNAME` / `OO_PASSWORD` 或 `OO_TOKEN`
-- `OO_TIMEOUT_SECONDS`（默认 20）、`OO_VERIFY_SSL`（默认 true）
+- `OO_TIMEOUT_SECONDS`（`.env.example` 出厂 130，未设置时内置默认 20；须 ≥ `OO_TOOL_TIMEOUT_SECONDS`，否则 HTTP 上限会静默截断大扫描查询）、`OO_VERIFY_SSL`（默认 true）
 - `OO_CONFIG_FILE`（可选显式配置文件路径）
 - dotenv 查找顺序：`OO_CONFIG_FILE` → `./.env`（工作目录，从 `.env.example` 复制）→ `./.env.local` → XDG `~/.config/openobserve-mcp/config.env`（旧版兼容回退）；环境变量始终覆盖文件值
 

@@ -227,7 +227,7 @@ location / {
 | `OO_USERNAME` / `OO_PASSWORD` | basic 时 | 登录凭据 |
 | `OO_TOKEN` | bearer 时 | Bearer token |
 | `OO_ORG_ID` | 否 | 组织 ID；凭据可见多个 org 时必填 |
-| `OO_TIMEOUT_SECONDS` | 否 | HTTP 超时，默认 20 |
+| `OO_TIMEOUT_SECONDS` | 否 | 每个上游 OpenObserve 请求的硬上限。`.env.example` 出厂 130——应 ≥ `OO_TOOL_TIMEOUT_SECONDS`，让工具截止时间生效；未设置时内置默认 20 |
 | `OO_VERIFY_SSL` | 否 | TLS 校验，默认 true |
 | `OO_CONFIG_FILE` | 否 | 显式指定 dotenv 配置文件路径 |
 | `OO_TOOL_TIMEOUT_SECONDS` | 否 | 单次工具调用截止时间（秒），默认 120，两种模式均生效 |

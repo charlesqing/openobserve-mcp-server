@@ -14,7 +14,11 @@ WorkingDirectory=/opt/openobserve-mcp
 EnvironmentFile=/opt/openobserve-mcp/.env
 Environment=OO_LOG_FORMAT=json
 Environment=OO_AUDIT_LOG_FILE=/var/log/openobserve-mcp/audit.jsonl
-# Loopback bind when behind a reverse proxy
+# Loopback bind when behind a reverse proxy.
+# NOTE: explicit --host/--port always win over OO_HTTP_HOST/OO_HTTP_PORT in
+# .env (EnvironmentFile) — drop the two flags to let .env govern. --path and
+# --stateless have no CLI flags; configure them via OO_HTTP_MCP_PATH /
+# OO_HTTP_STATELESS only.
 ExecStart=/opt/openobserve-mcp/openobserve-mcp-server http --host 127.0.0.1 --port 8080
 Restart=on-failure
 RestartSec=3

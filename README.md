@@ -229,7 +229,7 @@ Time arguments (`start_time`, `end_time`, `key`) accept Unix timestamps in secon
 | `OO_USERNAME` / `OO_PASSWORD` | for basic | Login credentials |
 | `OO_TOKEN` | for bearer | Bearer token |
 | `OO_ORG_ID` | no | Organization ID; required when the credentials can see multiple orgs |
-| `OO_TIMEOUT_SECONDS` | no | HTTP timeout, default 20 |
+| `OO_TIMEOUT_SECONDS` | no | Hard cap on every upstream OpenObserve request. `.env.example` ships 130 — keep it ≥ `OO_TOOL_TIMEOUT_SECONDS` so the tool deadline governs; built-in fallback when unset: 20 |
 | `OO_VERIFY_SSL` | no | TLS verification, default true |
 | `OO_CONFIG_FILE` | no | Explicit dotenv config file path |
 | `OO_TOOL_TIMEOUT_SECONDS` | no | Per-tool-call deadline in seconds, default 120; applies to both transports |
