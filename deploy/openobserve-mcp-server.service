@@ -2,6 +2,7 @@
 # Matches the deployment guide in README.md (§ Deployment).
 [Unit]
 Description=OpenObserve MCP Server (Go)
+Wants=network-online.target
 After=network-online.target
 
 [Service]
