@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/) and the proje
 
 ## [Unreleased]
 
+## [0.2.10] — 2026-12-31
+
+### Changed
+- `.env.example` now ships `OO_TIMEOUT_SECONDS=130` — 10s above the 120s tool deadline — so large-scan upstream queries are no longer silently cut off by the 20s HTTP cap. The built-in fallback when the variable is unset stays 20.
+
+### Docs
+- READMEs and the systemd unit example document the upstream HTTP timeout cap (`OO_TIMEOUT_SECONDS` ≥ `OO_TOOL_TIMEOUT_SECONDS`) and the `--host/--port` vs `OO_HTTP_HOST/PORT` precedence (explicit flags always win; `--path`/`--stateless` are environment-only).
+- systemd unit example: add `Wants=network-online.target` — `After=` alone is a no-op unless something pulls the target in.
+
 ## [0.2.9] — 2026-12-21
 
 ### Added

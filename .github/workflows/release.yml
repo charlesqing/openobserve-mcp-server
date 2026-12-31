@@ -51,9 +51,28 @@ jobs:
           build_and_pack windows amd64 .exe zip
         shell: bash
 
+      - name: Extract release notes from CHANGELOG
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          # Match the exact version heading (e.g. "## [0.2.10] — ..."); the
+          # next-character guard stops v0.2.1 from matching the 0.2.10 line.
+          awk -v head="## [$VERSION]" '
+            index($0, head) == 1 {
+              rest = substr($0, length(head) + 1, 1)
+              if (rest !~ /[0-9]/) { flag = 1; next }
+            }
+            /^## \[/ && flag { exit }
+            flag { print }
+          ' CHANGELOG.md > release_notes.md
+          if ! grep -q . release_notes.md; then
+            echo "Release ${GITHUB_REF_NAME}" > release_notes.md
+          fi
+        shell: bash
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          body_path: release_notes.md
           generate_release_notes: true
           files: |
             go/dist/*.tar.gz
